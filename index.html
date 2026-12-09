@@ -244,7 +244,7 @@ nav{padding:0 24px}
 }
 #shelfZoomControls:not([hidden]){
   display:flex;align-items:center;gap:12px;width:min(100%,420px);
-  margin:0 0 12px;padding:5px 10px 5px 12px;
+  margin:12px auto;padding:5px 10px 5px 12px;
   border:1px solid var(--line);border-radius:10px;background:#f8f9fd;
 }
 #shelfZoomControls label{display:flex;align-items:center;gap:5px;flex:none;font-weight:600;color:var(--navy)}
@@ -371,12 +371,12 @@ nav{padding:0 24px}
     </div>
   </header>
   <p id="shelfStatus" class="small muted" role="status"></p>
+  <div id="shelfScene" hidden></div>
   <div id="shelfZoomControls" hidden>
     <label for="shelfZoom"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4m-8.5-11v5m-2.5-2.5h5"/></svg>ซูม</label>
     <input id="shelfZoom" type="range" min="50" max="400" value="100">
     <output id="shelfZoomLevel" for="shelfZoom">100%</output>
   </div>
-  <div id="shelfScene" hidden></div>
   <div id="shelfSheet" hidden>
     <img id="shelfImage" alt="ภาพผังชั้นวางด้านหน้า" hidden>
     <section id="shelfDetails" aria-label="รายละเอียดชั้นวางและรายการสินค้า" hidden></section>
