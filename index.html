@@ -153,6 +153,7 @@ nav{padding:0 24px}
 .side,.ins{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
 .side-h{font-size:11px;font-weight:700;color:var(--muted);margin:14px 0 6px;letter-spacing:.2px}
 .side-h:first-child{margin-top:0}
+#storeList,#catList{max-height:260px;overflow-y:auto;scrollbar-gutter:stable}
 .side hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .nv{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;text-align:left;padding:8px 10px;border-radius:9px;color:var(--ink);cursor:pointer}
 .nv:hover{background:#f3f5f9}
@@ -4188,7 +4189,9 @@ void main() {
 </script>
 <script>
 /* ============================== MOCK DATA ============================== */
-const CATS = {BV:'เครื่องดื่ม (อุณหภูมิห้อง)', SN:'ขนมขบเคี้ยว', ND:'อาหารแห้ง & บะหมี่', PC:'ของใช้ส่วนตัว'};
+const CATS = {BV:'เครื่องดื่ม (อุณหภูมิห้อง)', SN:'ขนมขบเคี้ยว', ND:'อาหารแห้ง & บะหมี่', PC:'ของใช้ส่วนตัว',
+  BK:"เบเกอรี่", CE:"ซีเรียลและอาหารเช้า", CF:"กาแฟ ชา และโกโก้", CH:"เครื่องปรุงและซอส", HH:"ของใช้ในบ้าน", BB:"แม่และเด็ก", PT:"อาหารและของใช้สัตว์เลี้ยง", ST:"เครื่องเขียนและอุปกรณ์สำนักงาน"
+};
 const DEFAULT = {};
 DEFAULT.products = [
  // sku,name,cat,brand,w,h,d,kg,price,margin,base,tags,must
@@ -4238,6 +4241,54 @@ DEFAULT.products = [
  ['PC010','ทิชชู่แพ็ค 6','PC','SoftRoll',22,30,22,0.60,89,0.20,8,'family',0],
  ['PC011','ทิชชู่พกพา','PC','SoftRoll',8,12,4,0.05,10,0.30,30,'tourist office',0],
  ['PC012','โรลออนระงับกลิ่น','PC','FreshUp',5,12,5,0.08,69,0.35,12,'office',0],
+ ["BK001","ขนมปังไส้ถั่วแดง","BK","OvenDay",10,6,6,0.08,22,0.27,54,"family",1],
+ ["BK002","ครัวซองต์เนย","BK","OvenDay",13,7,7,0.08,32,0.3,40,"office",0],
+ ["BK003","มัฟฟินกล้วยหอม","BK","OvenDay",8,8,8,0.09,29,0.24,34,"kids",0],
+ ["BK004","ขนมปังโฮลวีต","BK","BreadLane",12,16,10,0.28,45,0.32,29,"family",0],
+ ["BK005","เค้กไข่มินิ","BK","BreadLane",9,8,6,0.09,25,0.29,32,"tourist",0],
+ ["BK006","แซนด์วิชอบกรอบ","BK","BreadLane",11,13,4,0.11,35,0.25,27,"office",0],
+ ["CE001","คอร์นเฟลกส์","CE","MorningGrain",16,24,7,0.25,79,0.27,39,"family",1],
+ ["CE002","กราโนล่าผลไม้","CE","MorningGrain",13,21,6,0.21,99,0.3,30,"office",0],
+ ["CE003","ข้าวโอ๊ตสำเร็จรูป","CE","MorningGrain",12,18,6,0.24,59,0.24,42,"kids",0],
+ ["CE004","ซีเรียลช็อกโกแลต","CE","OatField",16,25,7,0.3,89,0.32,32,"family",0],
+ ["CE005","มูสลี่ถั่วและผลไม้","CE","OatField",14,22,6,0.28,109,0.29,23,"tourist",0],
+ ["CE006","โอ๊ตบาร์น้ำผึ้ง","CE","OatField",7,12,4,0.1,29,0.25,28,"office",0],
+ ["CF001","กาแฟดำสำเร็จรูป 10 ซอง","CF","BeanHarbor",12,17,5,0.1,65,0.27,50,"family",1],
+ ["CF002","กาแฟลาเต้ 3 อิน 1","CF","BeanHarbor",14,19,6,0.22,79,0.3,55,"office",0],
+ ["CF003","ชาดำ 20 ซอง","CF","BeanHarbor",11,15,6,0.08,69,0.24,36,"kids",0],
+ ["CF004","ชาเขียวผงชง","CF","TeaRidge",12,17,5,0.15,89,0.32,30,"family",0],
+ ["CF005","โกโก้ผงเข้ม","CF","TeaRidge",13,18,6,0.22,99,0.29,31,"tourist",0],
+ ["CF006","กาแฟดริป 5 ซอง","CF","TeaRidge",10,15,6,0.09,115,0.25,25,"office",0],
+ ["CH001","ซอสพริก 250ml","CH","KitchenTrail",6,19,6,0.32,35,0.27,49,"family",1],
+ ["CH002","ซอสมะเขือเทศ 300ml","CH","KitchenTrail",7,20,7,0.39,42,0.3,42,"office",0],
+ ["CH003","ซอสถั่วเหลือง 200ml","CH","KitchenTrail",5,18,5,0.3,38,0.24,40,"kids",0],
+ ["CH004","พริกไทยป่น","CH","SpiceDock",5,10,5,0.07,33,0.32,37,"family",0],
+ ["CH005","น้ำสลัดงา 220ml","CH","SpiceDock",6,17,6,0.29,59,0.29,28,"tourist",0],
+ ["CH006","ผงปรุงรสเห็ด","CH","SpiceDock",10,15,4,0.13,45,0.25,32,"office",0],
+ ["HH001","น้ำยาล้างจาน 500ml","HH","HomeHarbor",8,22,7,0.56,49,0.27,45,"family",1],
+ ["HH002","สเปรย์เช็ดกระจก 400ml","HH","HomeHarbor",9,24,6,0.47,65,0.3,32,"office",0],
+ ["HH003","ฟองน้ำล้างจาน 3 ชิ้น","HH","HomeHarbor",11,16,5,0.06,29,0.24,48,"kids",0],
+ ["HH004","ถุงขยะม้วน 15 ใบ","HH","NeatNest",8,16,8,0.16,39,0.32,37,"family",0],
+ ["HH005","ผ้าไมโครไฟเบอร์","HH","NeatNest",12,16,4,0.09,49,0.29,28,"tourist",0],
+ ["HH006","น้ำยาซักผ้าถุงเติม 700ml","HH","NeatNest",12,25,7,0.77,79,0.25,34,"office",0],
+ ["BB001","ผ้าอ้อมเด็กไซซ์ M แพ็กเล็ก","BB","TinyNest",16,22,10,0.29,89,0.27,48,"family",1],
+ ["BB002","ทิชชู่เปียกสำหรับเด็ก","BB","TinyNest",15,8,10,0.23,49,0.3,53,"office",0],
+ ["BB003","สบู่อาบน้ำเด็ก 200ml","BB","TinyNest",7,17,6,0.24,79,0.24,34,"kids",0],
+ ["BB004","แชมพูเด็ก 180ml","BB","LittleSprout",7,16,6,0.22,75,0.32,30,"family",0],
+ ["BB005","ขวดนม 150ml","BB","LittleSprout",8,17,8,0.13,115,0.29,25,"tourist",0],
+ ["BB006","แผ่นซับน้ำนม 12 ชิ้น","BB","LittleSprout",12,17,5,0.1,69,0.25,22,"office",0],
+ ["PT001","อาหารแมวรสปลาทูน่าซอง","PT","PawPantry",9,15,3,0.09,25,0.27,65,"family",1],
+ ["PT002","อาหารแมวเม็ด 400 กรัม","PT","PawPantry",15,23,7,0.43,89,0.3,39,"office",0],
+ ["PT003","อาหารสุนัขรสไก่ซอง","PT","PawPantry",10,16,4,0.11,29,0.24,55,"kids",0],
+ ["PT004","ขนมแมวเลีย 4 ซอง","PT","TailTrail",11,17,4,0.08,55,0.32,45,"family",0],
+ ["PT005","แผ่นรองซับสัตว์เลี้ยง 5 แผ่น","PT","TailTrail",16,23,7,0.3,79,0.29,27,"tourist",0],
+ ["PT006","แชมพูสัตว์เลี้ยง 200ml","PT","TailTrail",7,17,6,0.24,99,0.25,23,"office",0],
+ ["ST001","สมุดโน้ต A6","ST","PaperPier",11,16,3,0.13,35,0.27,47,"family",1],
+ ["ST002","ปากกาเจล 3 ด้าม","ST","PaperPier",8,19,3,0.05,49,0.3,43,"office",0],
+ ["ST003","ดินสอพร้อมยางลบ","ST","PaperPier",8,18,3,0.05,25,0.24,38,"kids",0],
+ ["ST004","กระดาษโน้ตกาว","ST","DeskCraft",9,12,4,0.12,39,0.32,36,"family",0],
+ ["ST005","เทปลบคำผิด","ST","DeskCraft",7,15,4,0.05,45,0.29,30,"tourist",0],
+ ["ST006","แฟ้มซอง A5","ST","DeskCraft",16,23,2,0.08,25,0.25,28,"office",0],
 ].map(r=>({sku:r[0],name:r[1],cat:r[2],brand:r[3],w:r[4],h:r[5],d:r[6],kg:r[7],price:r[8],margin:r[9],base_units_wk:r[10],tags:r[11],must_have:r[12]}));
 
 DEFAULT.stores = [
@@ -4249,6 +4300,22 @@ DEFAULT.stores = [
  {store_id:'A06',name:'สาขา A06',location_type:'hospital',zone:'ในโรงพยาบาล',size:'S',sales_area_sqm:50,traffic_index:1.1},
  {store_id:'A07',name:'สาขา A07',location_type:'residential',zone:'ชุมชนชานเมือง',size:'M',sales_area_sqm:110,traffic_index:1.0},
  {store_id:'A08',name:'สาขา A08',location_type:'office',zone:'ย่านธุรกิจ CBD',size:'L',sales_area_sqm:150,traffic_index:1.6},
+ {"store_id":"A09","name":"สาขา A09","location_type":"office","zone":"ศูนย์ราชการ","size":"M","sales_area_sqm":105,"traffic_index":1.25},
+ {"store_id":"A10","name":"สาขา A10","location_type":"school","zone":"ใกล้มหาวิทยาลัย","size":"L","sales_area_sqm":145,"traffic_index":1.45},
+ {"store_id":"A11","name":"สาขา A11","location_type":"gas","zone":"สถานีบริการริมทางหลวง","size":"M","sales_area_sqm":90,"traffic_index":1.28},
+ {"store_id":"A12","name":"สาขา A12","location_type":"residential","zone":"ชุมชนคอนโด","size":"S","sales_area_sqm":58,"traffic_index":1.08},
+ {"store_id":"A13","name":"สาขา A13","location_type":"tourist","zone":"ย่านเมืองเก่า","size":"S","sales_area_sqm":62,"traffic_index":1.34},
+ {"store_id":"A14","name":"สาขา A14","location_type":"hospital","zone":"อาคารผู้ป่วยนอก","size":"M","sales_area_sqm":85,"traffic_index":1.22},
+ {"store_id":"A15","name":"สาขา A15","location_type":"office","zone":"นิคมอุตสาหกรรม","size":"M","sales_area_sqm":108,"traffic_index":1.35},
+ {"store_id":"A16","name":"สาขา A16","location_type":"school","zone":"หน้าโรงเรียนมัธยม","size":"S","sales_area_sqm":57,"traffic_index":1.15},
+ {"store_id":"A17","name":"สาขา A17","location_type":"gas","zone":"จุดพักรถสายหลัก","size":"L","sales_area_sqm":155,"traffic_index":1.48},
+ {"store_id":"A18","name":"สาขา A18","location_type":"residential","zone":"ตลาดชุมชน","size":"L","sales_area_sqm":170,"traffic_index":1.32},
+ {"store_id":"A19","name":"สาขา A19","location_type":"tourist","zone":"ใกล้ท่าเรือท่องเที่ยว","size":"M","sales_area_sqm":98,"traffic_index":1.52},
+ {"store_id":"A20","name":"สาขา A20","location_type":"hospital","zone":"ศูนย์การแพทย์ชุมชน","size":"S","sales_area_sqm":52,"traffic_index":0.96},
+ {"store_id":"A21","name":"สาขา A21","location_type":"office","zone":"สถานีรถไฟฟ้าย่านธุรกิจ","size":"S","sales_area_sqm":65,"traffic_index":1.63},
+ {"store_id":"A22","name":"สาขา A22","location_type":"school","zone":"ย่านหอพักนักศึกษา","size":"M","sales_area_sqm":92,"traffic_index":1.29},
+ {"store_id":"A23","name":"สาขา A23","location_type":"residential","zone":"หมู่บ้านจัดสรร","size":"M","sales_area_sqm":112,"traffic_index":1.17},
+ {"store_id":"A24","name":"สาขา A24","location_type":"tourist","zone":"ย่านโรงแรมและสนามบิน","size":"L","sales_area_sqm":158,"traffic_index":1.56},
 ];
 const TYPE_TH = {office:'อาคารสำนักงาน',school:'สถานศึกษา',gas:'ปั๊มน้ำมัน',residential:'ที่อยู่อาศัย',tourist:'ท่องเที่ยว',hospital:'โรงพยาบาล',avg:'ค่าเฉลี่ยทุกสาขา'};
 const AFF = {
@@ -4278,6 +4345,14 @@ DEFAULT.promotions = [
  {campaign_id:'C02',campaign:'Back to School & วาเลนไทน์',start:'2027-02-01',end:'2027-02-28',sku:'BV006',promo_type:'ลด 15%',lift:1.3},
  {campaign_id:'C02',campaign:'Back to School & วาเลนไทน์',start:'2027-02-01',end:'2027-02-28',sku:'ND006',promo_type:'2 ชิ้น 35 บาท',lift:1.5},
  {campaign_id:'C02',campaign:'Back to School & วาเลนไทน์',start:'2027-02-01',end:'2027-02-28',sku:'PC005',promo_type:'ลด 20%',lift:1.4},
+ {campaign_id:'C01',campaign:"ปีใหม่สดชื่น",start:'2027-01-01',end:'2027-01-31',sku:'BK001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C02',campaign:"Back to School & วาเลนไทน์",start:'2027-02-01',end:'2027-02-28',sku:'CE001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C01',campaign:"ปีใหม่สดชื่น",start:'2027-01-01',end:'2027-01-31',sku:'CF001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C02',campaign:"Back to School & วาเลนไทน์",start:'2027-02-01',end:'2027-02-28',sku:'CH001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C01',campaign:"ปีใหม่สดชื่น",start:'2027-01-01',end:'2027-01-31',sku:'HH001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C02',campaign:"Back to School & วาเลนไทน์",start:'2027-02-01',end:'2027-02-28',sku:'BB001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C01',campaign:"ปีใหม่สดชื่น",start:'2027-01-01',end:'2027-01-31',sku:'PT001',promo_type:'ลด 15%',lift:1.35},
+ {campaign_id:'C02',campaign:"Back to School & วาเลนไทน์",start:'2027-02-01',end:'2027-02-28',sku:'ST001',promo_type:'ลด 15%',lift:1.35},
 ];
 const RULES = [
  {id:'R1',on:true,t:'สินค้าโปรโมชันต้องอยู่ระดับสายตา (Eye level)'},
@@ -4517,7 +4592,9 @@ function validate(plan){
 }
 
 /* ============================== RENDER: SHELF ============================== */
-const CAT_COLOR={BV:'#4F46E5',SN:'#F59F00',ND:'#12B886',PC:'#0EA5C6'};
+const CAT_COLOR={BV:'#4F46E5',SN:'#F59F00',ND:'#12B886',PC:'#0EA5C6',
+  BK:"#b45309", CE:"#946200", CF:"#854d3a", CH:"#b23a48", HH:"#256d70", BB:"#a54074", PT:"#40814d", ST:"#4564a4"
+};
 const SHAPES=[[/คัพ/,'cup'],[/กระป๋อง|325ml/,'can'],[/ช็อกโกแลต|เวเฟอร์/,'bar'],[/บะหมี่.*ซอง/,'bag'],[/ซอง/,'pouch'],[/แพ็ค|ผ้าอนามัย|ยาสีฟัน|โฟม|สบู่ก้อน|แปรง|น้ำผลไม้|ทิชชู่/,'box'],[/ml|1L|1\.5L|น้ำปลา|ซอส|น้ำมัน|โรลออน/,'bottle']];
 function shapeOf(p){for(const [re,s] of SHAPES)if(re.test(p.name))return s;return {BV:'bottle',SN:'bag',ND:'bag',PC:'box'}[p.cat]||'box'}
 function hueOf(b){let h=0;for(const c of String(b))h=(h*31+c.charCodeAt(0))%360;return h}
@@ -4654,10 +4731,13 @@ function sanitizeDir(raw){
 }
 const ALIAS=[[/นักท่องเที่ยว|ท่องเที่ยว/,'tourist'],[/เด็ก|นักเรียน/,'kids'],[/ออฟฟิศ|พนักงาน/,'office'],[/ครอบครัว|ขนาดใหญ่/,'family'],[/กาแฟ/,'coffee'],[/ชา(เขียว)?/,'tea'],[/ชูกำลัง|พลังงาน/,'energy'],[/น้ำดื่ม/,'น้ำดื่ม'],[/เกลือแร่/,'เกลือแร่'],[/น้ำอัดลม/,'น้ำอัดลม'],[/โปรโมชัน|โปร\b|สินค้าโปร/,'promo'],[/บะหมี่/,'บะหมี่'],[/แชมพู/,'แชมพู'],[/ทิชชู่/,'ทิชชู่'],[/ช็อกโกแลต/,'ช็อกโกแลต'],[/มันฝรั่ง/,'มันฝรั่ง']];
 const CATWORDS=[[/เครื่องดื่ม/,'BV'],[/ขนมขบเคี้ยว|ขนม/,'SN'],[/อาหารแห้ง|บะหมี่/,'ND'],[/ของใช้ส่วนตัว|ของใช้/,'PC']];
+const EXTRA_CAT_WORDS={BK:/เบเกอรี่|ขนมปัง|ครัวซองต์/, CE:/ซีเรียล|อาหารเช้า|กราโนล่า/, CF:/กาแฟผง|กาแฟสำเร็จรูป|ชาและโกโก้|โกโก้/, CH:/เครื่องปรุง|ซอส|น้ำสลัด/, HH:/ของใช้ในบ้าน|ทำความสะอาด|ล้างจาน/, BB:/แม่และเด็ก|ผ้าอ้อม|ทารก/, PT:/สัตว์เลี้ยง|อาหารแมว|อาหารสุนัข/, ST:/เครื่องเขียน|อุปกรณ์สำนักงาน|สมุด/};
 function localInterpret(text){
   const raw={boost:[],reduce:[],pin_eye:[]}, T=String(text||'');
-  const st=T.match(/\bA0[1-8]\b/i); if(st)raw.store_id=st[0].toUpperCase();
-  for(const [re,c] of CATWORDS){if(re.test(T)){raw.cat=c;break}}
+  const st=T.match(/\bA\d{2}\b/i); if(st&&storeById(st[0].toUpperCase()))raw.store_id=st[0].toUpperCase();
+  const extraCat=Object.entries(EXTRA_CAT_WORDS).find(([,pattern])=>pattern.test(T));
+  if(extraCat)raw.cat=extraCat[0];
+  else for(const [re,c] of CATWORDS){if(re.test(T)){raw.cat=c;break}}
   const dm=T.match(/(\d)\s*วัน/); if(dm)raw.dos=+dm[1];
   const fm=T.match(/facing\s*(?:สูงสุด)?\s*(?:ไม่เกิน\s*)?(\d+)/i); if(fm)raw.maxF=+fm[1];
   const targets=cl=>{const low=cl.toLowerCase(),skus=new Set(),names=[];
@@ -4688,7 +4768,7 @@ let BRIEF=null, LLM={ok:false,model:''};
 
 /* ============================== TAB: GENERATE ============================== */
 const ICO={"store": "<path d=\"M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6\"/>", "BV": "<path d=\"M9 3h6M10 3v3c0 1.2-3 2-3 5v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9c0-3-3-3.8-3-5V3\"/><path d=\"M7 13h10\"/>", "SN": "<path d=\"M6 5h12l1 3-1 12H6L5 8z\"/><path d=\"M5 8h14M10 13l2 2 2-2\"/>", "ND": "<path d=\"M4 11h16a8 8 0 0 1-16 0zM8 11l2-6M12 11l1-7M16 11l-1-5\"/>", "PC": "<path d=\"M7 8h10v12H7zM10 8V4h4v4M9.5 14h5\"/>"};
-const svgi=k=>'<svg class="ic" viewBox="0 0 24 24">'+ICO[k]+'</svg>';
+const svgi=k=>'<svg class="ic" viewBox="0 0 24 24">'+(ICO[k]||'<path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/>')+'</svg>';
 function syncSide(){
   const cur=$('#selStore').value, cat=$('#selCat').value;
   $('#storeList').innerHTML=DB.stores.map(st=>`<button class="nv${st.store_id===cur?' on':''}" data-id="${esc(st.store_id)}">${svgi('store')}<span>${esc(st.name)}<small>${esc(TYPE_TH[st.location_type]||st.location_type)} · ขนาด ${esc(st.size)}</small></span></button>`).join('');
