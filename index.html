@@ -242,6 +242,9 @@ nav{padding:0 24px}
   body.shelf-print #shelfDetails h2,body.shelf-print #shelfDetails h3{break-after:avoid}
   body.shelf-print #shelfDetails tr{break-inside:avoid}
 }
+#shelfZoomControls:not([hidden]) { display:flex; align-items:center; gap:10px; padding:4px 0 10px }
+#shelfZoom { width:min(65%, 360px); min-height:32px; accent-color:#2563eb }
+#shelfZoomLevel { font-variant-numeric:tabular-nums; min-width:4ch }
 </style>
 </head>
 <body>
@@ -336,6 +339,11 @@ nav{padding:0 24px}
     </div>
   </header>
   <p id="shelfStatus" class="small muted" role="status"></p>
+  <div id="shelfZoomControls" hidden>
+    <label for="shelfZoom">ซูม</label>
+    <input id="shelfZoom" type="range" min="50" max="400" value="100">
+    <output id="shelfZoomLevel" for="shelfZoom">100%</output>
+  </div>
   <div id="shelfScene" hidden></div>
   <div id="shelfSheet" hidden>
     <img id="shelfImage" alt="ภาพผังชั้นวางด้านหน้า" hidden>
@@ -4932,6 +4940,27 @@ function shelfImageSvg(plan) {
 const shelfDialog = $('#shelfDialog');
 const shelfStatus = $('#shelfStatus');
 const shelfScene = $('#shelfScene');
+const shelfZoomControls = $('#shelfZoomControls');
+const shelfZoom = $('#shelfZoom');
+const shelfZoomLevel = $('#shelfZoomLevel');
+
+function updateShelfZoom(scale) {
+  shelfZoom.value = Math.round(scale * 100);
+  shelfZoomLevel.value = shelfZoom.value + '%';
+  shelfZoom.setAttribute('aria-valuetext', shelfZoomLevel.value);
+}
+
+function bindShelfZoom(applyZoom) {
+  updateShelfZoom(1);
+  shelfZoomControls.hidden = false;
+  shelfZoom.oninput = () => applyZoom(Number(shelfZoom.value) / 100);
+  const dispose = shelfCleanup;
+  shelfCleanup = () => {
+    shelfZoomControls.hidden = true;
+    shelfZoom.oninput = null;
+    dispose();
+  };
+}
 const shelfImage = $('#shelfImage');
 const shelfSheet = $('#shelfSheet');
 const shelfDetails = $('#shelfDetails');
@@ -5281,11 +5310,16 @@ function showShelfCanvas(plan) {
   canvas.onlostpointercapture=()=>{drag=null;canvas.style.cursor='grab'};
   canvas.addEventListener('wheel',event=>{
     event.preventDefault();
-    zoom=Math.max(.5,Math.min(4,zoom*Math.exp(-event.deltaY*.001)));
-    render();
+    applyZoom(zoom * Math.exp(-event.deltaY * .001));
   },{passive:false});
   const observer = new ResizeObserver(render);
   shelfCleanup = () => {observer.disconnect();canvas.remove()};
+  function applyZoom(scale) {
+    zoom = Math.max(.5, Math.min(4, scale));
+    updateShelfZoom(zoom);
+    render();
+  }
+  bindShelfZoom(applyZoom);
   shelfScene.hidden = false;
   shelfScene.append(canvas);
   observer.observe(shelfScene);
@@ -5369,7 +5403,18 @@ async function showShelf3D(plan) {
     const observer = new ResizeObserver(resize);
     const disposeScene = shelfCleanup;
     shelfCleanup = () => {observer.disconnect();controls.dispose();disposeScene()};
-    controls.addEventListener('change',render);
+    const initialDistance = camera.position.distanceTo(controls.target);
+    controls.minDistance = initialDistance / 4;
+    controls.maxDistance = initialDistance * 2;
+    bindShelfZoom(scale => {
+      camera.position.sub(controls.target).setLength(initialDistance / scale).add(controls.target);
+      controls.update();
+      render();
+    });
+    controls.addEventListener('change', () => {
+      updateShelfZoom(initialDistance / camera.position.distanceTo(controls.target));
+      render();
+    });
     controls.update();
     observer.observe(shelfScene);
     resize();
