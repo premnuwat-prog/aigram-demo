@@ -4595,7 +4595,7 @@ function validate(plan){
 const CAT_COLOR={BV:'#4F46E5',SN:'#F59F00',ND:'#12B886',PC:'#0EA5C6',
   BK:"#b45309", CE:"#946200", CF:"#854d3a", CH:"#b23a48", HH:"#256d70", BB:"#a54074", PT:"#40814d", ST:"#4564a4"
 };
-const SHAPES=[[/คัพ/,'cup'],[/กระป๋อง|325ml/,'can'],[/ช็อกโกแลต|เวเฟอร์/,'bar'],[/บะหมี่.*ซอง/,'bag'],[/ซอง/,'pouch'],[/แพ็ค|ผ้าอนามัย|ยาสีฟัน|โฟม|สบู่ก้อน|แปรง|น้ำผลไม้|ทิชชู่/,'box'],[/ml|1L|1\.5L|น้ำปลา|ซอส|น้ำมัน|โรลออน/,'bottle']];
+const SHAPES=[[/คัพ|ถ้วย/,'cup'],[/กระป๋อง|325ml/,'can'],[/ถุงเติม/,'pouch'],[/ผ้าอ้อม|แผ่นรองซับ/,'bag'],[/ขวดนม|สเปรย์/,'bottle'],[/ช็อกโกแลต|เวเฟอร์/,'bar'],[/บะหมี่.*ซอง/,'bag'],[/ซอง/,'pouch'],[/แพ็ค|ผ้าอนามัย|ยาสีฟัน|โฟม|สบู่ก้อน|แปรง|น้ำผลไม้|ทิชชู่/,'box'],[/ml|1L|1\.5L|น้ำปลา|ซอส|น้ำมัน|โรลออน/,'bottle']];
 function shapeOf(p){for(const [re,s] of SHAPES)if(re.test(p.name))return s;return {BV:'bottle',SN:'bag',ND:'bag',PC:'box'}[p.cat]||'box'}
 function hueOf(b){let h=0;for(const c of String(b))h=(h*31+c.charCodeAt(0))%360;return h}
 function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);return `M${x+r} ${y}H${x+w-r}Q${x+w} ${y} ${x+w} ${y+r}V${y+h-r}Q${x+w} ${y+h} ${x+w-r} ${y+h}H${x+r}Q${x} ${y+h} ${x} ${y+h-r}V${y+r}Q${x} ${y} ${x+r} ${y}Z`}
@@ -5008,6 +5008,80 @@ function shelfPackageLabel(product) {
   return label;
 }
 
+// Normalized package geometry shared by the GPU and Canvas viewers.
+const PACKAGE_PROFILES = {
+  bottle: [[0,.84,.84],[.05,1,1],[.58,1,1],[.69,.91,.91],[.80,.49,.49],[.86,.38,.38],[.87,.48,.48],[.99,.48,.48],[1,.42,.42]],
+  can: [[0,.9,.9],[.035,1,1],[.075,1,1],[.91,1,1],[.965,.93,.93],[.985,1,1],[1,.95,.95]],
+  cup: [[0,.67,.67],[.055,.71,.71],[.86,.94,.94],[.90,.95,.95],[.91,1,1],[.98,1,1],[1,.97,.97]],
+  bag: [[0,.86,.22],[.075,.97,.50],[.24,1,.96],[.69,1,1],[.91,.96,.56],[1,.88,.19]],
+  pouch: [[0,.88,.68],[.08,.98,.88],[.71,1,1],[.9,.95,.47],[1,.89,.17]],
+  bar: [[0,.92,.88],[.08,1,1],[.92,1,1],[1,.92,.88]],
+  box: [[0,1,1],[1,1,1]]
+};
+const packageGeometryCache = new Map();
+
+function packageFaces(product) {
+  const type = shapeOf(product);
+  if (packageGeometryCache.has(type)) return packageGeometryCache.get(type);
+  const round = ['bottle','can','cup'].includes(type);
+  const ring = round
+    ? Array.from({length:12},(_,i)=>{
+        const a=(i-2)*Math.PI/6;
+        return [Math.sin(a)*.5,Math.cos(a)*.5];
+      })
+    : [[-.43,.5],[.43,.5],[.5,.37],[.5,-.37],[.43,-.5],[-.43,-.5],[-.5,-.37],[-.5,.37]];
+  const frontCount = round ? 4 : 1;
+  const profile = PACKAGE_PROFILES[type];
+  const levels = profile.map(([y,w,d])=>ring.map(([x,z])=>[x*w,y,z*d]));
+  const faces = [];
+  for (let level=0;level<levels.length-1;level++) {
+    const lower=levels[level], upper=levels[level+1];
+    const bottom=profile[level][0], top=profile[level+1][0];
+    const trim=type==='bottle'&&bottom>=.86 || type==='can'&&(top<=.075||bottom>=.91) || type==='cup'&&bottom>=.90;
+    for (let i=0;i<ring.length;i++) {
+      const next=(i+1)%ring.length;
+      const points=[lower[i],lower[next],upper[next],upper[i]];
+      const u=points[1].map((value,k)=>value-points[0][k]);
+      const v=points[3].map((value,k)=>value-points[0][k]);
+      const normal=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      const length=Math.hypot(...normal);
+      const label=!trim&&i<frontCount ? [i/frontCount,1-top,1/frontCount,top-bottom] : null;
+      faces.push({points, normal:normal.map(n=>n/length), label, trim});
+    }
+  }
+  faces.push({points:[...levels[0]].reverse(),normal:[0,-1,0]});
+  faces.push({points:levels.at(-1),normal:[0,1,0],trim:round});
+  packageGeometryCache.set(type,faces);
+  return faces;
+}
+
+function webglPackageGeometry(THREE,product) {
+  const geometry=new THREE.BufferGeometry();
+  const positions=[], uvs=[];
+  for (const materialIndex of [0,1,2]) {
+    const start=positions.length/3;
+    for (const face of packageFaces(product)) {
+      const index=face.label ? 1 : face.trim ? 2 : 0;
+      if (index!==materialIndex) continue;
+      const [u,v,w,h]=face.label||[0,0,0,0];
+      const coords=[[u,1-v-h],[u+w,1-v-h],[u+w,1-v],[u,1-v]];
+      for (let i=1;i<face.points.length-1;i++) {
+        for (const j of [0,i,i+1]) {
+          const [x,y,z]=face.points[j];
+          positions.push(x,y-.5,z);
+          uvs.push(...(coords[j]||[0,0]));
+        }
+      }
+    }
+    const count=positions.length/3-start;
+    if (count) geometry.addGroup(start,count,materialIndex);
+  }
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function drawShelfBoxes(plan,layout,box) {
   const depth = plan.cfg.shelf_depth_cm;
   const frame='#596371', deck='#b5bdc8', backing='#d7dde4';
@@ -5055,7 +5129,23 @@ function showShelfCanvas(plan) {
   const center = [layout.width/2,layout.height/2,depth/2];
   const faces = [], labels = new Map();
   drawShelfBoxes(plan,layout,(w,h,d,x,y,z,color,product)=>{
-    if (product && !labels.has(product.sku)) labels.set(product.sku,shelfPackageLabel(product));
+    if (product) {
+      if (!labels.has(product.sku)) labels.set(product.sku,shelfPackageLabel(product));
+      for (const face of packageFaces(product)) {
+        const normal=face.normal.map((n,i)=>n/[w,h,d][i]);
+        const length=Math.hypot(...normal);
+        const unit=normal.map(n=>n/length);
+        faces.push({
+          points:face.points.map(([px,py,pz])=>[x+(px+.5)*w,y+py*h,z+(pz+.5)*d]),
+          normal:unit,
+          shade:.11-.15*unit[1]-.08*unit[2]+.07*unit[0],
+          color:face.trim&&color!=='#e03131' ? '#cbd2d8' : color,
+          label:face.label&&color!=='#e03131' ? labels.get(product.sku) : null,
+          crop:face.label
+        });
+      }
+      return;
+    }
     const corners = [
       [x,y,z],[x+w,y,z],[x+w,y+h,z],[x,y+h,z],
       [x,y,z+d],[x+w,y,z+d],[x+w,y+h,z+d],[x,y+h,z+d]
@@ -5066,8 +5156,7 @@ function showShelfCanvas(plan) {
       [[3,2,6,7],[0,1,0],0], [[0,1,5,4],[0,-1,0],.35]
     ];
     for (const [indices,normal,shade] of sides) {
-      faces.push({points:indices.map(index=>corners[index]),normal,shade,color,
-        label:normal[2]===1 && product ? labels.get(product.sku) : null, product});
+      faces.push({points:indices.map(index=>corners[index]),normal,shade,color});
     }
   });
   let yaw=.44, pitch=.21, zoom=1, drag;
@@ -5094,7 +5183,7 @@ function showShelfCanvas(plan) {
         const side = z*cx+x*sx;
         return [w/2+scale*(x*cx-z*sx),h/2-scale*(y*cy-side*sy),y*sy+side*cy];
       });
-      visible.push({...face, projected, distance:projected.reduce((sum,p)=>sum+p[2],0)/4});
+      visible.push({...face, projected, distance:projected.reduce((sum,p)=>sum+p[2],0)/projected.length});
     }
     visible.sort((a,b)=>a.distance-b.distance);
     for (const face of visible) {
@@ -5106,18 +5195,19 @@ function showShelfCanvas(plan) {
       if (face.label && face.color!=='#e03131') {
         const [bottomLeft,,topRight,topLeft] = face.projected;
         ctx.save();
+        ctx.clip();
         ctx.transform(topRight[0]-topLeft[0],topRight[1]-topLeft[1],
                       bottomLeft[0]-topLeft[0],bottomLeft[1]-topLeft[1],
                       topLeft[0],topLeft[1]);
-        ctx.drawImage(face.label,0,0,1,1);
+        const [u,v,w,h]=face.crop;
+        ctx.drawImage(face.label,u*face.label.width,v*face.label.height,
+                      w*face.label.width,h*face.label.height,0,0,1,1);
         ctx.restore();
       }
-      ctx.fillStyle='rgba(15,23,42,'+face.shade+')';
+      ctx.fillStyle=face.shade<0
+        ? 'rgba(255,255,255,'+(-face.shade)+')'
+        : 'rgba(15,23,42,'+face.shade+')';
       ctx.fill();
-      if (face.product) {
-        ctx.strokeStyle='rgba(31,42,68,.12)';
-        ctx.stroke();
-      }
     }
   }
   canvas.setAttribute('aria-label','โมเดลชั้นวาง 3D แบบ Canvas');
@@ -5186,19 +5276,24 @@ async function showShelf3D(plan) {
     const unitBox = new THREE.BoxGeometry(1,1,1);
     const materials = new Map();
     const fronts = new Map();
+    const packageMeshes = new Map();
+    const trim = new THREE.MeshStandardMaterial({color:'#cbd2d8',metalness:.3,roughness:.45});
     function box(w,h,d,x,y,z,color,product) {
       if (!materials.has(color)) materials.set(color,new THREE.MeshStandardMaterial({color,roughness:.73}));
       const base = materials.get(color);
-      let material = base;
-      if (product && color!=='#e03131') {
-        if (!fronts.has(product.sku)) {
+      let geometry=unitBox, material=base;
+      if (product) {
+        const shape=shapeOf(product);
+        if (!packageMeshes.has(shape)) packageMeshes.set(shape,webglPackageGeometry(THREE,product));
+        geometry=packageMeshes.get(shape);
+        if (color!=='#e03131'&&!fronts.has(product.sku)) {
           const map = new THREE.CanvasTexture(shelfPackageLabel(product));
           map.colorSpace = THREE.SRGBColorSpace;
           fronts.set(product.sku,new THREE.MeshStandardMaterial({map,roughness:.62}));
         }
-        material = [base,base,base,base,fronts.get(product.sku),base];
+        material=color==='#e03131' ? [base,base,base] : [base,fronts.get(product.sku),trim];
       }
-      const mesh = new THREE.Mesh(unitBox,material);
+      const mesh = new THREE.Mesh(geometry,material);
       mesh.scale.set(w,h,d);
       mesh.position.set(x+w/2,y+h/2,z+d/2);
       scene.add(mesh);
