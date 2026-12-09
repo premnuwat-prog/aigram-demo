@@ -170,6 +170,9 @@ nav{padding:0 24px}
 .side .btn{width:100%;justify-content:center;margin-top:8px}
 .cvc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
 .cvc>.row{margin-bottom:12px}
+.planogram-toolbar{max-width:100%;min-width:0}
+.planogram-actions{display:flex;align-items:center;gap:6px;max-width:100%;overflow-x:auto}
+.planogram-actions .btn{flex:none;white-space:nowrap}
 .cvc h3{margin:0;font-size:18px}
 .stage{background:radial-gradient(circle,#c5ccdb 1px,transparent 1.6px) 0 0/14px 14px,#fff;border:1px dashed #e3e7ef;border-radius:10px;margin-top:0}
 .stage:before{display:none}
@@ -5489,15 +5492,16 @@ function renderResult(){
   $('#cvHost').innerHTML=`<div class="cvc">
     <div class="row" style="justify-content:space-between">
       <div><h3>Planogram Canvas</h3><div class="small muted">${esc(store.name)} · ${CATS[ai.cat]} · ${esc(camp.name)} ${current.edited?'· <span class="tag warn">แก้ไขโดย Manager</span>':''}</div></div>
-      <div class="row">
+      <div class="row planogram-toolbar">
         <div class="seg" id="segView"><button class="${current.view==='ai'?'active':''}" data-v="ai">ผัง AI เฉพาะสาขา</button><button class="${current.view==='base'?'active':''}" data-v="base">ผังกลาง</button></div>
         <div class="seg" id="segMode"><button class="${current.mode==='prod'?'active':''}" data-m="prod">สินค้า</button><button class="${current.mode==='heat'?'active':''}" data-m="heat">Heatmap</button><button class="${current.mode==='risk'?'active':''}" data-m="risk">ของขาด</button></div>
-        <button class="btn ghost sm" id="btnReplay"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>เล่นซ้ำ</button>
-
-        <button type="button" class="btn sec sm" id="btnShelf3D">ดู 3D</button>
-        <button type="button" class="btn sec sm" id="btnShelfPNG">ดาวน์โหลด PNG</button>
-        <button type="button" class="btn sec sm" id="btnShelfPrint">พิมพ์ภาพ</button>
-        <button class="btn sec sm" id="btnCsv"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>CSV</button>
+        <div class="planogram-actions" role="group" aria-label="เครื่องมือผังสินค้า">
+          <button class="btn ghost sm" id="btnReplay"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>เล่นซ้ำ</button>
+          <button type="button" class="btn sec sm" id="btnShelf3D">ดู 3D</button>
+          <button type="button" class="btn sec sm" id="btnShelfPNG">ดาวน์โหลด PNG</button>
+          <button type="button" class="btn sec sm" id="btnShelfPrint">พิมพ์ภาพ</button>
+          <button class="btn sec sm" id="btnCsv"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>CSV</button>
+        </div>
       </div>
     </div>
     <div class="stage" id="gondolaHost">
