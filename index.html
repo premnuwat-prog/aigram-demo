@@ -170,8 +170,9 @@ nav{padding:0 24px}
 .side .btn{width:100%;justify-content:center;margin-top:8px}
 .cvc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
 .cvc>.row{margin-bottom:12px}
-.planogram-toolbar{max-width:100%;min-width:0}
-.planogram-actions{display:flex;align-items:center;gap:6px;max-width:100%;overflow-x:auto}
+.planogram-toolbar{width:100%;min-width:0;flex-wrap:nowrap;overflow-x:auto;padding:3px;white-space:nowrap}
+.planogram-toolbar .seg{flex:none}
+.planogram-actions{display:flex;flex:none;align-items:center;gap:6px}
 .planogram-actions .btn{flex:none;white-space:nowrap}
 .cvc h3{margin:0;font-size:18px}
 .stage{background:radial-gradient(circle,#c5ccdb 1px,transparent 1.6px) 0 0/14px 14px,#fff;border:1px dashed #e3e7ef;border-radius:10px;margin-top:0}
@@ -227,8 +228,8 @@ nav{padding:0 24px}
 #shelfScene{height:min(60vh,560px);min-height:220px;background:#f3f5f9;border-radius:8px;overflow:hidden}
 #shelfScene canvas{display:block;width:100%;height:100%;touch-action:none}
 #shelfImage{display:block;max-width:100%;max-height:62vh;margin:12px auto;object-fit:contain}
-#shelfSheet.with-details #shelfImage{width:100%;height:auto;max-height:none;margin:0 auto 16px}
-#shelfSheet.with-details #shelfDetails{padding-top:12px;border-top:1px solid var(--line)}
+#shelfSheet #shelfImage{width:100%;height:auto;max-height:none;margin:0 auto 16px}
+#shelfSheet #shelfDetails{padding-top:12px;border-top:1px solid var(--line)}
 #shelfDetails{font-size:12px;overflow-wrap:anywhere}
 #shelfDetails h2{font-size:16px;margin:0 0 4px}
 #shelfDetails h3{font-size:13px;margin:12px 0 4px}
@@ -5062,7 +5063,6 @@ function openShelfDialog(title) {
   shelfCleanup?.();
   shelfCleanup = null;
   shelfScene.hidden = shelfImage.hidden = shelfSheet.hidden = shelfDetails.hidden = shelfPrint.hidden = shelfCanvasMode.hidden = true;
-  shelfSheet.classList.remove('with-details');
   shelfImage.removeAttribute('src');
   $('#shelfTitle').textContent = title;
   shelfStatus.textContent = 'กำลังเตรียมชั้นวาง…';
@@ -5104,8 +5104,8 @@ function renderShelfDetails(plan) {
     <p>อ่านชั้นจากบนลงล่าง วางสินค้าจากซ้ายไปขวา “ลึกได้” คือจำนวนชิ้นสูงสุดจากหน้าไปหลังต่อหนึ่งหน้าวาง</p>${sections}`;
 }
 
-async function exportShelf(plan, downloadImage) {
-  const run = openShelfDialog(downloadImage ? 'ดาวน์โหลดภาพชั้นวาง' : 'พิมพ์ภาพชั้นวาง');
+async function previewShelfPrint(plan) {
+  const run = openShelfDialog('พิมพ์ภาพชั้นวาง');
   const svgUrl = URL.createObjectURL(new Blob([shelfImageSvg(plan)],{type:'image/svg+xml;charset=utf-8'}));
   try {
     const image = new Image();
@@ -5124,18 +5124,8 @@ async function exportShelf(plan, downloadImage) {
     await shelfImage.decode();
     if (run !== shelfRun) return;
     renderShelfDetails(plan);
-    shelfSheet.classList.toggle('with-details',!downloadImage);
-    shelfDetails.hidden = downloadImage;
-    shelfImage.hidden = shelfSheet.hidden = shelfPrint.hidden = false;
+    shelfImage.hidden = shelfSheet.hidden = shelfDetails.hidden = shelfPrint.hidden = false;
     shelfStatus.textContent = '';
-    if (downloadImage) {
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'planogram-'+plan.store_id+'-'+plan.cat+'-'+plan.kind+'.png';
-      document.body.append(link);
-      link.click();
-      link.remove();
-    }
   } catch (error) {
     if (run === shelfRun) shelfStatus.textContent = 'สร้างภาพ PNG ไม่สำเร็จ';
     console.error(error);
@@ -5542,9 +5532,7 @@ function renderResult(){
         <div class="seg" id="segView"><button class="${current.view==='ai'?'active':''}" data-v="ai">ผัง AI เฉพาะสาขา</button><button class="${current.view==='base'?'active':''}" data-v="base">ผังกลาง</button></div>
         <div class="seg" id="segMode"><button class="${current.mode==='prod'?'active':''}" data-m="prod">สินค้า</button><button class="${current.mode==='heat'?'active':''}" data-m="heat">Heatmap</button><button class="${current.mode==='risk'?'active':''}" data-m="risk">ของขาด</button></div>
         <div class="planogram-actions" role="group" aria-label="เครื่องมือผังสินค้า">
-          <button class="btn ghost sm" id="btnReplay"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>เล่นซ้ำ</button>
           <button type="button" class="btn sec sm" id="btnShelf3D">ดู 3D</button>
-          <button type="button" class="btn sec sm" id="btnShelfPNG">ดาวน์โหลด PNG</button>
           <button type="button" class="btn sec sm" id="btnShelfPrint">พิมพ์ภาพ</button>
           <button class="btn sec sm" id="btnCsv"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>CSV</button>
         </div>
@@ -5583,12 +5571,10 @@ function renderResult(){
     </div>`;
   $$('#segView button').forEach(b=>b.onclick=()=>{current.view=b.dataset.v;current.pick=current.view==='ai'?defaultPick(ai):defaultPick(base);current.anim=true;renderResult();savePlan()});
   $$('#segMode button').forEach(b=>b.onclick=()=>{current.mode=b.dataset.m;current.anim=false;renderResult()});
-  $('#btnReplay').onclick=()=>{current.anim=true;renderResult()};
   drawGondola();
   current.anim=false;
   $('#btnShelf3D').onclick=()=>showShelf3D(plan);
-  $('#btnShelfPNG').onclick=()=>exportShelf(plan,true);
-  $('#btnShelfPrint').onclick=()=>exportShelf(plan,false);
+  $('#btnShelfPrint').onclick=()=>previewShelfPrint(plan);
   $('#btnCsv').onclick=()=>download(`planogram_${ai.store_id}_${ai.cat}_${ai.campId}.csv`,toCSV(planRows(ai)));
   if(current.pick)renderDetail(plan,current.view==='ai');
   else $('#detail').innerHTML='<h3>เหตุผลประกอบการจัดวาง</h3><p class="muted small">คลิกสินค้าบนชั้นเพื่อดูว่าทำไม AI วางตำแหน่งนี้ และจำนวน facing เท่านี้</p>';
