@@ -4767,8 +4767,22 @@ function describeDir(d){
 let BRIEF=null, LLM={ok:false,model:''};
 
 /* ============================== TAB: GENERATE ============================== */
-const ICO={"store": "<path d=\"M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6\"/>", "BV": "<path d=\"M9 3h6M10 3v3c0 1.2-3 2-3 5v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9c0-3-3-3.8-3-5V3\"/><path d=\"M7 13h10\"/>", "SN": "<path d=\"M6 5h12l1 3-1 12H6L5 8z\"/><path d=\"M5 8h14M10 13l2 2 2-2\"/>", "ND": "<path d=\"M4 11h16a8 8 0 0 1-16 0zM8 11l2-6M12 11l1-7M16 11l-1-5\"/>", "PC": "<path d=\"M7 8h10v12H7zM10 8V4h4v4M9.5 14h5\"/>"};
-const svgi=k=>'<svg class="ic" viewBox="0 0 24 24">'+(ICO[k]||'<path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/>')+'</svg>';
+const ICO={
+  store: "<path d=\"M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6\"/>",
+  BV: "<path d=\"M9 3h6M10 3v3c0 1.2-3 2-3 5v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9c0-3-3-3.8-3-5V3\"/><path d=\"M7 13h10\"/>",
+  SN: "<path d=\"M6 5h12l1 3-1 12H6L5 8z\"/><path d=\"M5 8h14M10 13l2 2 2-2\"/>",
+  ND: "<path d=\"M4 11h16a8 8 0 0 1-16 0zM8 11l2-6M12 11l1-7M16 11l-1-5\"/>",
+  PC: "<path d=\"M7 8h10v12H7zM10 8V4h4v4M9.5 14h5\"/>",
+  BK: "<path d=\"M3.5 14.5c0-4 3.5-7.5 8.5-7.5s8.5 3.5 8.5 7.5c0 1.8-1.5 3.5-3.5 3.5H7c-2 0-3.5-1.7-3.5-3.5zM7.5 10.5l2 2.5m1-4.5 2.5 3m1.5-3 2 2.5\"/>",
+  CE: "<path d=\"M4 13h16a8 8 0 0 1-16 0zM9 21h6m.5-8 3-8m-2.7 6L18 5a1.5 1.5 0 0 1 2.8 1l-2 7\"/><circle cx=\"8\" cy=\"9\" r=\"1.2\"/><circle cx=\"12\" cy=\"7\" r=\"1.2\"/>",
+  CF: "<path d=\"M4 10h12v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 11h2a2 2 0 1 1 0 4h-2M3 21h17M7 7c0-1 2-1.5 2-3m3 3c0-1 2-1.5 2-3\"/>",
+  CH: "<path d=\"M9 4h6l-1 3H10zM10 7v2l-3.4 4.2A3 3 0 0 0 6 15v4a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-4a3 3 0 0 0-.6-1.8L14 9V7M6.5 14h11M6 17h12\"/>",
+  HH: "<path d=\"M7 9h6v3l3 3v5H6v-5l1-3zM8 9V6h7l3 2h-5m-4 5h2m6-7h3m-1-2h2m-2 6h2\"/>",
+  BB: "<path d=\"M8 8h8v3l2 2v6a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-6l2-2zM9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m-5 6h3m-3 3h2\"/>",
+  PT: "<path d=\"M8.2 14.8c1.1-1.3 2.2-3 3.8-3s2.7 1.7 3.8 3c1 1.2 2.7 2.1 1.8 3.8-.9 1.7-3.9.4-5.6.4s-4.7 1.3-5.6-.4c-.9-1.7.8-2.6 1.8-3.8z\"/><ellipse cx=\"5.6\" cy=\"10.3\" rx=\"1.4\" ry=\"1.8\"/><ellipse cx=\"9.7\" cy=\"7.6\" rx=\"1.4\" ry=\"1.8\"/><ellipse cx=\"14.3\" cy=\"7.6\" rx=\"1.4\" ry=\"1.8\"/><ellipse cx=\"18.4\" cy=\"10.3\" rx=\"1.4\" ry=\"1.8\"/>",
+  ST: "<path d=\"M12 5H5v15h12v-7M5 9H3m2 4H3m2 4H3m6-7h2m-2 4h3m1-3 5-5 2 2-5 5-3 1zM17 7l2 2\"/>"
+};
+const svgi=k=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+ICO[k]+'</svg>';
 function syncSide(){
   const cur=$('#selStore').value, cat=$('#selCat').value;
   $('#storeList').innerHTML=DB.stores.map(st=>`<button class="nv${st.store_id===cur?' on':''}" data-id="${esc(st.store_id)}">${svgi('store')}<span>${esc(st.name)}<small>${esc(TYPE_TH[st.location_type]||st.location_type)} · ขนาด ${esc(st.size)}</small></span></button>`).join('');
