@@ -242,9 +242,41 @@ nav{padding:0 24px}
   body.shelf-print #shelfDetails h2,body.shelf-print #shelfDetails h3{break-after:avoid}
   body.shelf-print #shelfDetails tr{break-inside:avoid}
 }
-#shelfZoomControls:not([hidden]) { display:flex; align-items:center; gap:10px; padding:4px 0 10px }
-#shelfZoom { width:min(65%, 360px); min-height:32px; accent-color:#2563eb }
-#shelfZoomLevel { font-variant-numeric:tabular-nums; min-width:4ch }
+#shelfZoomControls:not([hidden]){
+  display:flex;align-items:center;gap:12px;width:min(100%,420px);
+  margin:0 0 12px;padding:5px 10px 5px 12px;
+  border:1px solid var(--line);border-radius:10px;background:#f8f9fd;
+}
+#shelfZoomControls label{display:flex;align-items:center;gap:5px;flex:none;font-weight:600;color:var(--navy)}
+#shelfZoomControls label .ic{width:16px;height:16px;color:var(--brand)}
+#shelfZoom{
+  --zoom-progress:14.29%;--zoom-thumb:18px;
+  appearance:none;-webkit-appearance:none;flex:1;min-width:0;height:32px;
+  display:block;margin:0;background:transparent;cursor:pointer;border-radius:8px;
+}
+#shelfZoom:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#shelfZoom::-webkit-slider-runnable-track{
+  height:6px;border-radius:99px;background:linear-gradient(to right,var(--brand) var(--zoom-progress),#dce2f1 var(--zoom-progress));
+}
+#shelfZoom::-moz-range-track{
+  height:6px;border-radius:99px;background:linear-gradient(to right,var(--brand) var(--zoom-progress),#dce2f1 var(--zoom-progress));
+}
+#shelfZoom::-webkit-slider-thumb{
+  appearance:none;-webkit-appearance:none;box-sizing:border-box;
+  width:var(--zoom-thumb);height:var(--zoom-thumb);margin-top:-6px;
+  border:3px solid #fff;border-radius:50%;background:var(--brand);box-shadow:0 0 0 1px var(--brand),0 2px 5px #141c3333;
+}
+#shelfZoom::-moz-range-thumb{
+  box-sizing:border-box;width:var(--zoom-thumb);height:var(--zoom-thumb);
+  border:3px solid #fff;border-radius:50%;background:var(--brand);box-shadow:0 0 0 1px var(--brand),0 2px 5px #141c3333;
+}
+#shelfZoomLevel{
+  flex:none;min-width:5ch;padding:3px 7px;border-radius:6px;background:var(--brand-t);
+  color:var(--brand);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;text-align:center;
+}
+@media (forced-colors:active){
+  #shelfZoom{appearance:auto;-webkit-appearance:auto}
+}
 </style>
 </head>
 <body>
@@ -340,7 +372,7 @@ nav{padding:0 24px}
   </header>
   <p id="shelfStatus" class="small muted" role="status"></p>
   <div id="shelfZoomControls" hidden>
-    <label for="shelfZoom">ซูม</label>
+    <label for="shelfZoom"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4m-8.5-11v5m-2.5-2.5h5"/></svg>ซูม</label>
     <input id="shelfZoom" type="range" min="50" max="400" value="100">
     <output id="shelfZoomLevel" for="shelfZoom">100%</output>
   </div>
@@ -4947,6 +4979,9 @@ const shelfZoomLevel = $('#shelfZoomLevel');
 function updateShelfZoom(scale) {
   shelfZoom.value = Math.round(scale * 100);
   shelfZoomLevel.value = shelfZoom.value + '%';
+  const min = Number(shelfZoom.min), max = Number(shelfZoom.max);
+  const progress = (Number(shelfZoom.value) - min) / (max - min) * 100;
+  shelfZoom.style.setProperty('--zoom-progress',progress+'%');
   shelfZoom.setAttribute('aria-valuetext', shelfZoomLevel.value);
 }
 
