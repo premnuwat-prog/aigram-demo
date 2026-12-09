@@ -217,14 +217,36 @@ nav{padding:0 24px}
 #shelfDialog header{padding:0 0 12px;justify-content:space-between}
 #shelfScene{height:min(60vh,560px);min-height:220px;background:#f3f5f9;border-radius:8px;overflow:hidden}
 #shelfScene canvas{display:block;width:100%;height:100%;touch-action:none}
+#shelfSheet.with-details{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:16px;align-items:start}
 #shelfImage{display:block;max-width:100%;max-height:62vh;margin:12px auto;object-fit:contain}
-#shelfScene[hidden],#shelfImage[hidden],#shelfPrint[hidden],#shelfCanvasMode[hidden]{display:none}
+#shelfSheet.with-details #shelfImage{grid-column:2;grid-row:1;margin:0 auto;max-height:none}
+#shelfSheet.with-details #shelfDetails{grid-column:1;grid-row:1}
+#shelfDetails{font-size:12px;overflow-wrap:anywhere}
+#shelfDetails h2{font-size:16px;margin:0 0 4px}
+#shelfDetails h3{font-size:13px;margin:12px 0 4px}
+#shelfDetails p{margin:0 0 6px}
+#shelfDetails table{width:100%;border-collapse:collapse;margin-bottom:8px}
+#shelfDetails th,#shelfDetails td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top}
+#shelfDetails th:nth-child(n+3),#shelfDetails td:nth-child(n+3){text-align:right;white-space:nowrap}
+#shelfDetails td:first-child{width:1%}
+#shelfDetails .shelf-item-code{display:block;color:var(--muted);font-size:.91em}
+#shelfPrint{margin-top:12px}
+#shelfSheet[hidden],#shelfDetails[hidden],#shelfScene[hidden],#shelfImage[hidden],#shelfPrint[hidden],#shelfCanvasMode[hidden]{display:none}
+@media screen and (max-width:600px){
+  #shelfSheet.with-details{grid-template-columns:1fr}
+  #shelfSheet.with-details #shelfImage{grid-column:1;grid-row:1}
+  #shelfSheet.with-details #shelfDetails{grid-column:1;grid-row:2}
+}
 @media print{
   body.shelf-print>:not(#shelfDialog){display:none!important}
-  body.shelf-print #shelfDialog{position:static;width:100%;max-width:none;max-height:none;border:0;padding:0;overflow:visible}
+  body.shelf-print #shelfDialog{position:static;width:100%;max-width:none;max-height:none;margin:0;border:0;padding:0;overflow:visible}
   body.shelf-print #shelfDialog::backdrop{display:none}
-  body.shelf-print #shelfDialog>:not(#shelfImage){display:none!important}
-  body.shelf-print #shelfImage{max-height:240mm;break-inside:avoid}
+  body.shelf-print #shelfDialog>:not(#shelfSheet){display:none!important}
+  body.shelf-print #shelfSheet{display:block;overflow:visible}
+  body.shelf-print #shelfImage{float:right;width:43%;max-height:235mm;margin:0;break-inside:avoid;object-fit:contain;object-position:top}
+  body.shelf-print #shelfDetails{display:block;margin-right:46%;font-size:9pt}
+  body.shelf-print #shelfDetails h2,body.shelf-print #shelfDetails h3{break-after:avoid}
+  body.shelf-print #shelfDetails tr{break-inside:avoid}
 }
 </style>
 </head>
@@ -315,7 +337,10 @@ nav{padding:0 24px}
   <header><strong id="shelfTitle"></strong><form method="dialog"><button class="btn ghost sm">ปิด</button></form></header>
   <p id="shelfStatus" class="small muted" role="status"></p>
   <div id="shelfScene" hidden></div>
-  <img id="shelfImage" alt="ภาพผังชั้นวางด้านหน้า" hidden>
+  <div id="shelfSheet" hidden>
+    <img id="shelfImage" alt="ภาพผังชั้นวางด้านหน้า" hidden>
+    <section id="shelfDetails" aria-label="รายละเอียดชั้นวางและรายการสินค้า" hidden></section>
+  </div>
   <button id="shelfCanvasMode" class="btn sec sm" hidden>ใช้ 3D แบบไม่ใช้ WebGL</button>
   <button id="shelfPrint" class="btn sm" hidden>พิมพ์</button>
 </dialog>
@@ -4891,7 +4916,8 @@ function shelfImageSvg(plan) {
     '<g transform="translate(28 74)">',
     '<rect width="'+plan.width*scale+'" height="'+layout.height*scale+'" fill="#eef1f7" stroke="#64708a"/>'
   ];
-  for (const level of layout.levels) {
+  for (const [index,level] of layout.levels.entries()) {
+    parts.push('<text x="-8" y="'+(level.y*scale-4)+'" text-anchor="end" font-family="sans-serif" font-size="12" fill="#475569">'+(index+1)+'</text>');
     parts.push('<rect y="'+level.y*scale+'" width="'+plan.width*scale+'" height="'+layout.board*scale+'" fill="#475569"/>');
     for (const {product,x,y,invalid} of level.products) {
       const w=product.w*scale, h=product.h*scale;
@@ -4908,6 +4934,8 @@ const shelfDialog = $('#shelfDialog');
 const shelfStatus = $('#shelfStatus');
 const shelfScene = $('#shelfScene');
 const shelfImage = $('#shelfImage');
+const shelfSheet = $('#shelfSheet');
+const shelfDetails = $('#shelfDetails');
 const shelfPrint = $('#shelfPrint');
 const shelfCanvasMode = $('#shelfCanvasMode');
 let shelfCleanup, shelfRun = 0, threeLibrary;
@@ -4915,7 +4943,8 @@ let shelfCleanup, shelfRun = 0, threeLibrary;
 function openShelfDialog(title) {
   shelfCleanup?.();
   shelfCleanup = null;
-  shelfScene.hidden = shelfImage.hidden = shelfPrint.hidden = shelfCanvasMode.hidden = true;
+  shelfScene.hidden = shelfImage.hidden = shelfSheet.hidden = shelfDetails.hidden = shelfPrint.hidden = shelfCanvasMode.hidden = true;
+  shelfSheet.classList.remove('with-details');
   shelfImage.removeAttribute('src');
   $('#shelfTitle').textContent = title;
   shelfStatus.textContent = 'กำลังเตรียมชั้นวาง…';
@@ -4934,6 +4963,28 @@ shelfPrint.onclick = () => {
   window.print();
 };
 window.addEventListener('afterprint',()=>document.body.classList.remove('shelf-print'));
+
+function renderShelfDetails(plan) {
+  const store=storeById(plan.store_id);
+  const category=CATS[plan.cat]||plan.cat;
+  const planName=plan.kind==='ai'?'ผัง AI เฉพาะสาขา':'ผังกลาง';
+  const campaign=campById(plan.campId).name;
+  const sections=plan.shelves.map((shelf,index)=>{
+    const occupied=shelf.items.reduce((total,item)=>total+P(item.sku).w*item.f,0);
+    const rows=shelf.items.map((item,order)=>{
+      const product=P(item.sku);
+      const depthRows=Math.floor(plan.cfg.shelf_depth_cm/product.d);
+      return `<tr><td>${order+1}</td><td>${esc(product.name)}<span class="shelf-item-code">${esc(product.sku)}${item.overflow||item.tooTall?' · เกินขนาดชั้น':''}</span></td><td>${fmt(item.f)}</td><td>${fmt(depthRows)}</td></tr>`;
+    }).join('');
+    return `<section><h3>ชั้น ${index+1} · ${esc(ZONE_TH[shelf.zone]||shelf.zone)}</h3>
+      <p>สูงโปร่ง ${fmt(shelf.clear,1)} ซม. · ใช้หน้าชั้น ${fmt(occupied,1)} / ${fmt(plan.width,1)} ซม.</p>
+      ${rows?`<table><thead><tr><th scope="col">ลำดับ</th><th scope="col">สินค้า / SKU</th><th scope="col">หน้าวาง</th><th scope="col">ลึกได้</th></tr></thead><tbody>${rows}</tbody></table>`:'<p>ชั้นว่าง</p>'}</section>`;
+  }).join('');
+  shelfDetails.innerHTML=`<h2>${esc(store?.name||plan.store_id)} · ${esc(category)}</h2>
+    <p>${esc(planName)} · ${esc(campaign)}</p>
+    <p>${plan.shelves.length} ชั้น · ${plan.cfg.bays} ช่วง × ${fmt(plan.cfg.bay_width_cm,1)} ซม. · ลึก ${fmt(plan.cfg.shelf_depth_cm,1)} ซม.</p>
+    <p>อ่านชั้นจากบนลงล่าง วางสินค้าจากซ้ายไปขวา “ลึกได้” คือจำนวนชิ้นสูงสุดจากหน้าไปหลังต่อหนึ่งหน้าวาง</p>${sections}`;
+}
 
 async function exportShelf(plan, downloadImage) {
   const run = openShelfDialog(downloadImage ? 'ดาวน์โหลดภาพชั้นวาง' : 'พิมพ์ภาพชั้นวาง');
@@ -4954,7 +5005,10 @@ async function exportShelf(plan, downloadImage) {
     shelfImage.src = url;
     await shelfImage.decode();
     if (run !== shelfRun) return;
-    shelfImage.hidden = shelfPrint.hidden = false;
+    renderShelfDetails(plan);
+    shelfSheet.classList.toggle('with-details',!downloadImage);
+    shelfDetails.hidden = downloadImage;
+    shelfImage.hidden = shelfSheet.hidden = shelfPrint.hidden = false;
     shelfStatus.textContent = '';
     if (downloadImage) {
       const link = document.createElement('a');
