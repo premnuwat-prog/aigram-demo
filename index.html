@@ -84,6 +84,12 @@ td.n,th.n{text-align:right}
 .bay{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:linear-gradient(90deg,#9aa3b5,#f4f6f9,#9aa3b5);z-index:1}
 .pi{position:absolute;bottom:0;display:flex;align-items:flex-end;z-index:2;cursor:pointer;transition:transform .15s}
 .pi:hover{transform:translateY(-4px);z-index:4}
+.gd.editable .pi{cursor:grab;touch-action:none;user-select:none}
+.gd.dragging .pi{cursor:grabbing;transform:none}
+.gd.dragging .pi.sel:before{display:none}
+.gd .pi.drag-source{opacity:.38}
+.gd .sh.drop-shelf{outline:2px solid var(--brand);outline-offset:-2px}
+.gd .drop-marker{position:absolute;top:5px;bottom:5px;width:3px;z-index:6;background:var(--brand);box-shadow:0 0 0 1px #fff;border-radius:99px;pointer-events:none}
 .pi.sel{z-index:4;border-radius:4px;box-shadow:0 0 0 3px #22D3EE,0 0 26px rgba(34,211,238,.9);animation:pulse 1.4s ease-in-out infinite}
 .fc{position:relative;flex:none;display:block}
 .fc svg{position:absolute;left:0;bottom:0;overflow:visible;filter:drop-shadow(0 1.5px 1px rgba(0,0,0,.35))}
@@ -4701,7 +4707,7 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900}={}){
   let overflowAny=false;
   plan.shelves.forEach((s,si)=>{
     const H=s.clear*u;
-    html+=`<div class="sh${s.zone==='eye'?' eye':''}" style="height:${H}px"><span class="zl">${ZONE_TH[s.zone]} · ${s.clear} ซม.</span>`;
+    html+=`<div class="sh${s.zone==='eye'?' eye':''}" data-shelf="${si}" style="height:${H}px"><span class="zl">${ZONE_TH[s.zone]} · ${s.clear} ซม.</span>`;
     for(let b=1;b<plan.cfg.bays;b++)html+=`<i class="bay" style="left:${b*plan.cfg.bay_width_cm*u}px"></i>`;
     let x=0,tags='';
     s.items.forEach((it,idx)=>{
@@ -4717,14 +4723,15 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900}={}){
       tags+=`<span class="pt${it.promo?' promo':''}" style="left:${x.toFixed(1)}px;width:${Math.max(16,gw-2).toFixed(1)}px;--d:${dl}s">${gw>=28?`<b>฿${esc(p.price)}</b>`:''}${gw>=72?`<em>${esc(p.name)}</em>`:''}</span>`;
       x+=gw;
     });
-    html+=`</div><div class="board">${tags}</div>`;
+    html+=`</div><div class="board" data-shelf="${si}">${tags}</div>`;
   });
   html+=`</div><div class="gd-base">${plan.cfg.bays} bay × ${plan.cfg.bay_width_cm} ซม. · ลึก ${plan.cfg.shelf_depth_cm} ซม.</div>`;
   if(overflowAny)html+=`<div class="edge" style="left:${W+side}px"><span>ขอบชั้นจริงของสาขา</span></div>`;
   if(animate)html+='<div class="beam"></div>';
   g.innerHTML=html;
   g.addEventListener('click',e=>{const pi=e.target.closest('.pi');if(!pi)return;g.querySelectorAll('.pi.sel').forEach(x=>x.classList.remove('sel'));pi.classList.add('sel');onPick&&onPick(+pi.dataset.s,+pi.dataset.i)});
-  g.addEventListener('mousemove',e=>{const host=$('#gondolaHost'),tip=host&&host.querySelector('.tip');if(!tip)return;const pi=e.target.closest('.pi');
+  g.addEventListener('mousemove',e=>{const host=$('#gondolaHost'),tip=host&&host.querySelector('.tip');if(!tip)return;
+    if(g.classList.contains('dragging')){tip.style.display='none';return}const pi=e.target.closest('.pi');
     if(!pi){tip.style.display='none';return}
     const s=plan.shelves[+pi.dataset.s],it=s.items[+pi.dataset.i],p=P(it.sku),cover=it.f*it.u/((it.wk/7)||1);
     tip.innerHTML=`<b>${esc(p.name)}</b><div class="m">${esc(p.brand)} · ${ZONE_TH[s.zone]} · ${it.f} facing</div>ขาย ${fmt(it.wk)} ชิ้น/สัปดาห์ · ฿${fmt(it.wk*p.price)}<br>ของบนชั้นพอขาย ${fmt(cover,1)} วัน${it.promo?`<br><span style="color:#ffd43b">โปร: ${esc(it.promo)}</span>`:''}${it.overflow?'<br><span style="color:#ff8787">ล้นชั้น วางไม่ได้จริง</span>':it.tooTall?'<br><span style="color:#ff8787">สูงเกินระยะชั้น</span>':''}`;
@@ -5496,6 +5503,7 @@ function renderResult(){
     <div class="stage" id="gondolaHost">
       <div class="stage-top"><div>${plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
       <div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div></div>
+      ${current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
       <div id="gdSlot"></div>
       ${legendHTML(current.mode)}
       <div class="tip"></div>
@@ -5540,9 +5548,80 @@ function drawGondola(){
   if(!current)return;const plan=current.view==='ai'?current.ai:current.base,slot=$('#gdSlot');if(!slot)return;
   slot.innerHTML='';
   const g=renderGondola(plan,{mode:current.mode||'prod',animate:!!current.anim,maxW:$('#gondolaHost').clientWidth,onPick:(si,ii)=>{current.pick=[si,ii];renderDetail(plan,current.view==='ai')}});
+  if(current.view==='ai')bindShelfDrag(g,plan);
   slot.appendChild(g);
   if(current.pick){const el=g.querySelector('.pi[data-s="'+current.pick[0]+'"][data-i="'+current.pick[1]+'"]');if(el)el.classList.add('sel')}
 }
+function bindShelfDrag(g,plan){
+  g.classList.add('editable');
+  const shelves=[...g.querySelectorAll('.sh[data-shelf]')];
+  const marker=document.createElement('span');
+  marker.className='drop-marker';
+  marker.setAttribute('aria-hidden','true');
+  let drag, drop, swallowClick=false;
+
+  function clear(){
+    marker.remove();
+    shelves[drop?.shelf]?.classList.remove('drop-shelf');
+    drag?.node.classList.remove('drag-source');
+    g.classList.remove('dragging');
+    drag=drop=null;
+  }
+
+  function updateDrop(event){
+    shelves[drop?.shelf]?.classList.remove('drop-shelf');
+    marker.remove();
+    drop=null;
+    const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-shelf]');
+    if(!hit||!g.contains(hit))return;
+    const shelf=Number(hit.dataset.shelf);
+    const row=shelves[shelf];
+    const items=[...row.querySelectorAll('.pi')];
+    const relativeX=event.clientX-row.getBoundingClientRect().left;
+    const firstAfter=items.findIndex(item=>relativeX<item.offsetLeft+item.offsetWidth/2);
+    const index=firstAfter<0?items.length:firstAfter;
+    const last=items.at(-1);
+    marker.style.left=Math.min(row.clientWidth-3,items[index]?.offsetLeft??(last?last.offsetLeft+last.offsetWidth:0))+'px';
+    row.append(marker);
+    row.classList.add('drop-shelf');
+    drop={shelf,index};
+  }
+
+  g.addEventListener('pointerdown',event=>{
+    const node=event.target.closest('.pi');
+    if(!node||!event.isPrimary||event.button!==0)return;
+    swallowClick=false;
+    drag={node,id:event.pointerId,x:event.clientX,y:event.clientY,shelf:Number(node.dataset.s),index:Number(node.dataset.i),active:false};
+  });
+  g.addEventListener('pointermove',event=>{
+    if(drag?.id!==event.pointerId)return;
+    if(!drag.active){
+      if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+      g.setPointerCapture(event.pointerId);
+      drag.active=true;
+      swallowClick=true;
+      drag.node.classList.add('drag-source');
+      g.classList.add('dragging');
+    }
+    updateDrop(event);
+  });
+  g.addEventListener('pointerup',event=>{
+    if(drag?.id!==event.pointerId)return;
+    if(drag.active)updateDrop(event);
+    const source=drag, target=drop;
+    clear();
+    if(source.active&&target&&current?.view==='ai'&&current.ai===plan){
+      moveShelfItem(source.shelf,source.index,target.shelf,target.index);
+    }
+  });
+  g.addEventListener('pointercancel',clear);
+  g.addEventListener('lostpointercapture',clear);
+  g.addEventListener('pointerleave',()=>{if(drag&&!drag.active)clear()});
+  g.addEventListener('click',event=>{
+    if(swallowClick){event.stopImmediatePropagation();swallowClick=false}
+  },true);
+}
+
 let _rz;window.addEventListener('resize',()=>{clearTimeout(_rz);_rz=setTimeout(()=>{if(current&&$('#gdSlot'))drawGondola()},150)});
 function renderDetail(plan,editable){
   const [si,ii]=current.pick, s=plan.shelves[si], it=s&&s.items[ii]; if(!it)return;
@@ -5552,15 +5631,60 @@ function renderDetail(plan,editable){
    <ul class="reason">${it.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>
    ${editable?`<div class="row" style="margin-top:8px"><span class="small muted">Manager ปรับแก้:</span>
      <button class="btn sec sm" data-a="f+">+ facing</button><button class="btn sec sm" data-a="f-">− facing</button>
+     <button class="btn sec sm" data-a="left" ${ii===0?'disabled':''}>ย้ายซ้าย</button>
+     <button class="btn sec sm" data-a="right" ${ii===s.items.length-1?'disabled':''}>ย้ายขวา</button>
      <button class="btn sec sm" data-a="up">ย้ายขึ้น ▲</button><button class="btn sec sm" data-a="down">ย้ายลง ▼</button></div>`:''}`;
   $$('#detail [data-a]').forEach(b=>b.onclick=()=>editItem(b.dataset.a));
 }
-function editItem(a){
-  const plan=current.ai,[si,ii]=current.pick,s=plan.shelves[si],it=s.items[ii];
-  if(a==='f+')it.f++; if(a==='f-'&&it.f>1)it.f--;
-  if(a==='up'||a==='down'){const ti=si+(a==='up'?-1:1);if(ti<0||ti>=plan.shelves.length)return;s.items.splice(ii,1);plan.shelves[ti].items.push(it);current.pick=[ti,plan.shelves[ti].items.length-1]}
-  it.reasons=it.reasons.filter(r=>!r.startsWith('✎'));it.reasons.push(`✎ ปรับแก้โดย Manager (${a==='f+'?'เพิ่ม facing':a==='f-'?'ลด facing':'ย้ายชั้น'})`);
-  plan.metrics=metrics(plan);plan.validation=validate(plan);current.edited=true;current.status='draft';renderResult();
+function commitShelfEdit(plan,item,reason){
+  item.reasons=item.reasons.filter(reason=>!reason.startsWith('✎'));
+  item.reasons.push('✎ ปรับแก้โดย Manager ('+reason+')');
+  for(const shelf of plan.shelves){
+    let used=0;
+    for(const entry of shelf.items){
+      const product=P(entry.sku);
+      used+=entry.f*product.w;
+      entry.overflow=used>shelf.width+.01;
+      entry.tooTall=product.h+2>shelf.clear;
+      entry.u=upf(product,plan.cfg.shelf_depth_cm,shelf.clear);
+    }
+  }
+  finalize(plan);
+  current.edited=true;
+  current.status='draft';
+  current.anim=false;
+  renderResult();
+}
+
+function moveShelfItem(fromShelf,fromIndex,toShelf,insertion){
+  const plan=current.ai;
+  const from=plan.shelves[fromShelf]?.items;
+  const to=plan.shelves[toShelf]?.items;
+  const item=from?.[fromIndex];
+  if(!item||!to)return;
+  const index=from===to&&insertion>fromIndex?insertion-1:insertion;
+  if(from===to&&index===fromIndex)return;
+  from.splice(fromIndex,1);
+  to.splice(index,0,item);
+  current.pick=[toShelf,index];
+  commitShelfEdit(plan,item,from===to?'เปลี่ยนลำดับบนชั้น':'ย้ายไปชั้น '+(toShelf+1));
+}
+
+function editItem(action){
+  const plan=current.ai,[shelf,index]=current.pick,item=plan.shelves[shelf].items[index];
+  if(action==='up'||action==='down'){
+    const target=shelf+(action==='up'?-1:1);
+    const destination=plan.shelves[target];
+    if(destination)moveShelfItem(shelf,index,target,destination.items.length);
+    return;
+  }
+  if(action==='left'||action==='right'){
+    moveShelfItem(shelf,index,shelf,index+(action==='left'?-1:2));
+    return;
+  }
+  if(action==='f-'&&item.f<=1)return;
+  item.f+=action==='f+'?1:-1;
+  commitShelfEdit(plan,item,action==='f+'?'เพิ่ม facing':'ลด facing');
 }
 function planRows(plan){const st=storeById(plan.store_id);const out=[];plan.shelves.forEach(s=>{let x=0;s.items.forEach((it,i)=>{const p=P(it.sku);out.push({store_id:plan.store_id,store:st.name,category:CATS[plan.cat],campaign:campById(plan.campId).name,shelf_no:s.i+1,zone:ZONE_TH[s.zone],position:i+1,x_start_cm:+x.toFixed(1),sku:p.sku,product:p.name,brand:p.brand,facings:it.f,width_cm:+(it.f*p.w).toFixed(1),promo:it.promo||'',reason:it.reasons.join(' | ')});x+=it.f*p.w})});return out}
 
