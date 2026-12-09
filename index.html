@@ -236,7 +236,9 @@ nav{padding:0 24px}
 #shelfDetails p{margin:0 0 6px}
 #shelfDetails table{width:100%;border-collapse:collapse;margin-bottom:8px}
 #shelfDetails th,#shelfDetails td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top}
-#shelfDetails th:nth-child(n+3),#shelfDetails td:nth-child(n+3){text-align:right;white-space:nowrap}
+#shelfDetails .shelf-number{text-align:right;font-variant-numeric:tabular-nums}
+#shelfDetails th{background:#eef1ff;color:var(--ink)}
+#shelfDetails .shelf-table{overflow-x:auto}
 #shelfDetails td:first-child{width:1%}
 #shelfDetails .shelf-item-code{display:block;color:var(--muted);font-size:.91em}
 #shelfDialog .shelf-actions{display:flex;gap:8px;align-items:center}
@@ -250,6 +252,8 @@ nav{padding:0 24px}
   body.shelf-print #shelfSheet #shelfImage{width:auto;height:auto;max-width:100%;max-height:225mm;margin:0 auto 6mm;break-inside:avoid}
   body.shelf-print #shelfSheet #shelfDetails{display:block;width:100%;font-size:10pt}
   body.shelf-print #shelfDetails h2,body.shelf-print #shelfDetails h3{break-after:avoid}
+  body.shelf-print #shelfDetails .shelf-table{overflow:visible}
+  body.shelf-print #shelfDetails thead{display:table-header-group}
   body.shelf-print #shelfDetails tr{break-inside:avoid}
 }
 #shelfZoomControls:not([hidden]){
@@ -5087,27 +5091,43 @@ function renderShelfDetails(plan) {
   const category=CATS[plan.cat]||plan.cat;
   const planName=plan.kind==='ai'?'ผัง AI เฉพาะสาขา':'ผังกลาง';
   const campaign=campById(plan.campId).name;
-  const sections=plan.shelves.map((shelf,index)=>{
+  const rowsByShelf=new Map();
+  for (const row of planRows(plan)) {
+    if (!rowsByShelf.has(row.shelf_no)) rowsByShelf.set(row.shelf_no,[]);
+    rowsByShelf.get(row.shelf_no).push(row);
+  }
+  const sections=plan.shelves.map(shelf=>{
+    const shelfNo=shelf.i+1;
     const occupied=shelf.items.reduce((total,item)=>total+P(item.sku).w*item.f,0);
-    const rows=shelf.items.map((item,order)=>{
-      const product=P(item.sku);
-      const depthRows=Math.floor(plan.cfg.shelf_depth_cm/product.d);
-      return `<tr><td>${order+1}</td><td>${esc(product.name)}<span class="shelf-item-code">${esc(product.sku)}${item.overflow||item.tooTall?' · เกินขนาดชั้น':''}</span></td><td>${fmt(item.f)}</td><td>${fmt(depthRows)}</td></tr>`;
+    const rows=(rowsByShelf.get(shelfNo)||[]).map((row,index)=>{
+      const item=shelf.items[index];
+      const depthRows=Math.floor(plan.cfg.shelf_depth_cm/P(row.sku).d);
+      return `<tr>
+        <td class="shelf-number">${row.position}</td>
+        <td>${esc(row.product)}<span class="shelf-item-code">${esc(row.sku)} · ${esc(row.brand)}${item.overflow||item.tooTall?' · เกินขนาดชั้น':''}</span></td>
+        <td class="shelf-number">${row.x_start_cm}</td><td class="shelf-number">${row.facings}</td>
+        <td class="shelf-number">${row.width_cm}</td><td class="shelf-number">${depthRows}</td>
+        <td>${esc(row.promo)||'—'}</td><td>${esc(row.reason)||'—'}</td></tr>`;
     }).join('');
-    return `<section><h3>ชั้น ${index+1} · ${esc(ZONE_TH[shelf.zone]||shelf.zone)}</h3>
+    return `<section><h3 id="printShelf-${shelfNo}">ชั้น ${shelfNo} · ${esc(ZONE_TH[shelf.zone]||shelf.zone)}</h3>
       <p>สูงโปร่ง ${fmt(shelf.clear,1)} ซม. · ใช้หน้าชั้น ${fmt(occupied,1)} / ${fmt(plan.width,1)} ซม.</p>
-      ${rows?`<table><thead><tr><th scope="col">ลำดับ</th><th scope="col">สินค้า / SKU</th><th scope="col">หน้าวาง</th><th scope="col">ลึกได้</th></tr></thead><tbody>${rows}</tbody></table>`:'<p>ชั้นว่าง</p>'}</section>`;
+      ${rows?`<div class="shelf-table"><table aria-labelledby="printShelf-${shelfNo}"><thead><tr>
+        <th scope="col">ลำดับ</th><th scope="col">สินค้า / SKU / แบรนด์</th>
+        <th scope="col">เริ่มที่ (ซม.)</th><th scope="col">หน้าวาง</th><th scope="col">กว้าง (ซม.)</th>
+        <th scope="col">ลึกได้</th><th scope="col">โปรโมชัน</th><th scope="col">เหตุผล</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>`:'<p>ชั้นว่าง</p>'}</section>`;
   }).join('');
   shelfDetails.innerHTML=`<h2>${esc(store?.name||plan.store_id)} · ${esc(category)}</h2>
-    <p>${esc(planName)} · ${esc(campaign)}</p>
+    <p>รหัสสาขา ${esc(plan.store_id)} · ${esc(planName)} · ${esc(campaign)}</p>
     <p>${plan.shelves.length} ชั้น · ${plan.cfg.bays} ช่วง × ${fmt(plan.cfg.bay_width_cm,1)} ซม. · ลึก ${fmt(plan.cfg.shelf_depth_cm,1)} ซม.</p>
-    <p>อ่านชั้นจากบนลงล่าง วางสินค้าจากซ้ายไปขวา “ลึกได้” คือจำนวนชิ้นสูงสุดจากหน้าไปหลังต่อหนึ่งหน้าวาง</p>${sections}`;
+    <p>จัดจากชั้นบนลงล่าง และจากซ้ายไปขวาในแต่ละชั้น “ลึกได้” คือจำนวนชิ้นสูงสุดจากหน้าไปหลังต่อหนึ่งหน้าวาง</p>${sections}`;
 }
 
 async function previewShelfPrint(plan) {
   const run = openShelfDialog('พิมพ์ภาพชั้นวาง');
   const svgUrl = URL.createObjectURL(new Blob([shelfImageSvg(plan)],{type:'image/svg+xml;charset=utf-8'}));
   try {
+    renderShelfDetails(plan);
     const image = new Image();
     image.src = svgUrl;
     await image.decode();
@@ -5123,7 +5143,6 @@ async function previewShelfPrint(plan) {
     shelfImage.src = url;
     await shelfImage.decode();
     if (run !== shelfRun) return;
-    renderShelfDetails(plan);
     shelfImage.hidden = shelfSheet.hidden = shelfDetails.hidden = shelfPrint.hidden = false;
     shelfStatus.textContent = '';
   } catch (error) {
@@ -5575,7 +5594,7 @@ function renderResult(){
   current.anim=false;
   $('#btnShelf3D').onclick=()=>showShelf3D(plan);
   $('#btnShelfPrint').onclick=()=>previewShelfPrint(plan);
-  $('#btnCsv').onclick=()=>download(`planogram_${ai.store_id}_${ai.cat}_${ai.campId}.csv`,toCSV(planRows(ai)));
+  $('#btnCsv').onclick=()=>download(`planogram_${plan.store_id}_${plan.cat}_${plan.campId}.csv`,toCSV(planRows(plan)));
   if(current.pick)renderDetail(plan,current.view==='ai');
   else $('#detail').innerHTML='<h3>เหตุผลประกอบการจัดวาง</h3><p class="muted small">คลิกสินค้าบนชั้นเพื่อดูว่าทำไม AI วางตำแหน่งนี้ และจำนวน facing เท่านี้</p>';
   updateStatus();
