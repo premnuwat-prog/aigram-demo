@@ -256,7 +256,7 @@ body.canvas-expanded{overflow:hidden}
 #shelfDetails .shelf-number{text-align:right;font-variant-numeric:tabular-nums}
 #shelfDetails th{background:#eef1ff;color:var(--ink)}
 #shelfDetails .shelf-table{overflow-x:auto}
-#shelfDetails td:first-child{width:1%}
+#shelfDetails th:not(:nth-child(2)),#shelfDetails .shelf-number{white-space:nowrap}
 #shelfDetails .shelf-item-code{display:block;color:var(--muted);font-size:.91em}
 #shelfDialog .shelf-actions{display:flex;gap:8px;align-items:center}
 #shelfSheet[hidden],#shelfDetails[hidden],#shelfScene[hidden],#shelfImage[hidden],#shelfPrint[hidden],#shelfCanvasMode[hidden]{display:none}
@@ -5249,14 +5249,14 @@ function renderShelfDetails(plan) {
         <td>${esc(row.product)}<span class="shelf-item-code">${esc(row.sku)} · ${esc(row.brand)}${item.overflow||item.tooTall?' · เกินขนาดชั้น':''}</span></td>
         <td class="shelf-number">${row.x_start_cm}</td><td class="shelf-number">${row.facings}</td>
         <td class="shelf-number">${row.width_cm}</td><td class="shelf-number">${depthRows}</td>
-        <td>${esc(row.promo)||'—'}</td><td>${esc(row.reason)||'—'}</td></tr>`;
+        <td>${esc(row.promo)||'—'}</td></tr>`;
     }).join('');
     return `<section><h3 id="printShelf-${shelfNo}">ชั้น ${shelfNo} · ${esc(ZONE_TH[shelf.zone]||shelf.zone)}</h3>
       <p>สูงโปร่ง ${fmt(shelf.clear,1)} ซม. · ใช้หน้าชั้น ${fmt(occupied,1)} / ${fmt(plan.width,1)} ซม.</p>
       ${rows?`<div class="shelf-table"><table aria-labelledby="printShelf-${shelfNo}"><thead><tr>
         <th scope="col">ลำดับ</th><th scope="col">สินค้า / SKU / แบรนด์</th>
         <th scope="col">เริ่มที่ (ซม.)</th><th scope="col">หน้าวาง</th><th scope="col">กว้าง (ซม.)</th>
-        <th scope="col">ลึกได้</th><th scope="col">โปรโมชัน</th><th scope="col">เหตุผล</th>
+        <th scope="col">ลึกได้</th><th scope="col">โปรโมชัน</th>
         </tr></thead><tbody>${rows}</tbody></table></div>`:'<p>ชั้นว่าง</p>'}</section>`;
   }).join('');
   shelfDetails.innerHTML=`<h2>${esc(store?.name||plan.store_id)} · ${esc(category)}</h2>
