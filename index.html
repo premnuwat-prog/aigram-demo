@@ -5052,6 +5052,10 @@ function restorePlan(){
     if(!saved.branchFixtures&&oldDefaults)DB.shelves=structuredClone(DEFAULT.shelves);
     BRIEF=saved.brief;
     current=saved.plan;
+    if(current.view!=='ai'){
+      current.view='ai';
+      current.pick=defaultPick(current.ai);
+    }
     const {ai,base}=current;
     finalize(ai);finalize(base);
     if(blockingIssues(ai).length)current.status='draft';
@@ -5748,7 +5752,6 @@ function renderResult(){
     <div class="row" style="justify-content:space-between">
       <div><h3>Planogram Canvas</h3><div class="small muted">${esc(store.name)} · ${CATS[ai.cat]} · ${esc(camp.name)} ${current.edited?'· <span class="tag warn">แก้ไขโดย Manager</span>':''}</div></div>
       <div class="row planogram-toolbar">
-        <div class="seg" id="segView"><button class="${current.view==='ai'?'active':''}" data-v="ai">ผัง AI เฉพาะสาขา</button><button class="${current.view==='base'?'active':''}" data-v="base">ผังกลาง</button></div>
         <div class="seg" id="segMode"><button class="${current.mode==='prod'?'active':''}" data-m="prod">สินค้า</button><button class="${current.mode==='heat'?'active':''}" data-m="heat">Heatmap</button><button class="${current.mode==='risk'?'active':''}" data-m="risk">ของขาด</button></div>
         <div class="planogram-actions" role="group" aria-label="เครื่องมือผังสินค้า">
           <button type="button" class="btn sec sm canvas-icon" id="btnCanvasZoomOut" title="ซูมออก" aria-label="ซูมออก"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4M8 10.5h5"/></svg></button>
@@ -5800,7 +5803,6 @@ function renderResult(){
       ${validationHTML(plan.validation)}
       ${plan.delisted.length?`<div class="small" style="margin-top:8px"><b>ไม่อยู่บนชั้น:</b><ul>${plan.delisted.map(d=>`<li>${esc(P(d.sku).name)} — <span class="muted">${esc(d.why)}</span></li>`).join('')}</ul></div>`:''}
     </div>`;
-  $$('#segView button').forEach(b=>b.onclick=()=>{current.view=b.dataset.v;current.pick=current.view==='ai'?defaultPick(ai):defaultPick(base);current.anim=true;renderResult();savePlan()});
   $$('#segMode button').forEach(b=>b.onclick=()=>{current.mode=b.dataset.m;current.anim=false;renderResult()});
   drawGondola();
   current.anim=false;
