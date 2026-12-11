@@ -251,11 +251,12 @@ body.canvas-expanded{overflow:hidden}
 #shelfDetails h2{font-size:16px;margin:0 0 4px}
 #shelfDetails h3{font-size:13px;margin:12px 0 4px}
 #shelfDetails p{margin:0 0 6px}
-#shelfDetails table{width:100%;border-collapse:collapse;margin-bottom:8px}
+#shelfDetails table{width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:8px}
 #shelfDetails th,#shelfDetails td{border-bottom:1px solid var(--line);padding:3px 4px;text-align:left;vertical-align:top}
-#shelfDetails .shelf-number{text-align:right;font-variant-numeric:tabular-nums}
+#shelfDetails .shelf-number{text-align:center;font-variant-numeric:tabular-nums}
 #shelfDetails th{background:#eef1ff;color:var(--ink)}
 #shelfDetails .shelf-table{overflow-x:auto}
+@media screen{#shelfDetails table{min-width:520px}}
 #shelfDetails th:not(:nth-child(2)),#shelfDetails .shelf-number{white-space:nowrap}
 #shelfDetails .shelf-item-code{display:block;color:var(--muted);font-size:.91em}
 #shelfDialog .shelf-actions{display:flex;gap:8px;align-items:center}
@@ -5252,10 +5253,11 @@ function renderShelfDetails(plan) {
     }).join('');
     return `<section><h3 id="printShelf-${shelfNo}">ชั้น ${shelfNo} · ${esc(ZONE_TH[shelf.zone]||shelf.zone)}</h3>
       <p>สูงโปร่ง ${fmt(shelf.clear,1)} ซม. · ใช้หน้าชั้น ${fmt(occupied,1)} / ${fmt(plan.width,1)} ซม.</p>
-      ${rows?`<div class="shelf-table"><table aria-labelledby="printShelf-${shelfNo}"><thead><tr>
-        <th scope="col">ลำดับ</th><th scope="col">สินค้า / SKU / แบรนด์</th>
-        <th scope="col">เริ่มที่ (ซม.)</th><th scope="col">หน้าวาง</th><th scope="col">กว้าง (ซม.)</th>
-        <th scope="col">ลึกได้</th><th scope="col">โปรโมชัน</th>
+      ${rows?`<div class="shelf-table"><table aria-labelledby="printShelf-${shelfNo}"><colgroup><col style="width:7%"><col style="width:34%"><col style="width:13%"><col style="width:10%"><col style="width:13%"><col style="width:9%"><col style="width:14%"></colgroup>
+        <thead><tr>
+        <th scope="col" class="shelf-number">ลำดับ</th><th scope="col">สินค้า / SKU / แบรนด์</th>
+        <th scope="col" class="shelf-number">เริ่มที่ (ซม.)</th><th scope="col" class="shelf-number">หน้าวาง</th><th scope="col" class="shelf-number">กว้าง (ซม.)</th>
+        <th scope="col" class="shelf-number">ลึกได้</th><th scope="col">โปรโมชัน</th>
         </tr></thead><tbody>${rows}</tbody></table></div>`:'<p>ชั้นว่าง</p>'}</section>`;
   }).join('');
   shelfDetails.innerHTML=`<h2>${esc(store?.name||plan.store_id)} · ${esc(category)}</h2>
