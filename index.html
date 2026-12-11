@@ -346,7 +346,6 @@ body.canvas-expanded{overflow:hidden}
     <aside class="side">
       <div class="side-h">สาขา</div>
       <div id="storeList"></div>
-      <div id="storeInfo" class="small muted" style="margin:6px 4px 0"></div>
       <hr>
       <div class="side-h">หมวดสินค้า</div>
       <div id="catList"></div>
@@ -4974,7 +4973,7 @@ const ICO={
   ST: "<path d=\"M12 5H5v15h12v-7M5 9H3m2 4H3m2 4H3m6-7h2m-2 4h3m1-3 5-5 2 2-5 5-3 1zM17 7l2 2\"/>"
 };
 const svgi=k=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+ICO[k]+'</svg>';
-function syncSide(savedCategory){
+function syncSide(savedCategory,savedConfig){
   const cur=$('#selStore').value;
   const select=$('#selCat');
   const store=storeById(cur);
@@ -4983,7 +4982,7 @@ function syncSide(savedCategory){
   const options=savedCategory&&!categories.includes(savedCategory)?[...categories,savedCategory]:categories;
   select.innerHTML=options.map(key=>`<option value="${key}">${esc(CATS[key])}</option>`).join('');
   select.value=cat??'';
-  $('#storeList').innerHTML=DB.stores.map(st=>`<button class="nv${st.store_id===cur?' on':''}" data-id="${esc(st.store_id)}">${svgi('store')}<span>${esc(st.name)}<small>${esc(TYPE_TH[st.location_type]||st.location_type)} · ขนาด ${esc(st.size)}</small></span></button>`).join('');
+  $('#storeList').innerHTML=DB.stores.map(st=>`<button class="nv${st.store_id===cur?' on':''}" data-id="${esc(st.store_id)}" data-tip="${esc(storeTooltip(st,cat,st.store_id===cur?savedConfig:undefined))}">${svgi('store')}<span>${esc(st.name)}<small>${esc(TYPE_TH[st.location_type]||st.location_type)} · ขนาด ${esc(st.size)}</small></span></button>`).join('');
   $('#catList').innerHTML=options.map(k=>`<button class="nv${k===cat?' on':''}" data-id="${k}">${svgi(k)}<span>${esc(CATS[k])}${categories.includes(k)?`<small>${branchProducts(store,k).length} SKU ในสาขา</small>`:'<small>หมวดจากผังที่บันทึกไว้</small>'}</span></button>`).join('');
   $$('#storeList .nv').forEach(b=>b.onclick=()=>{$('#selStore').value=b.dataset.id;$('#selStore').dispatchEvent(new Event('change',{bubbles:true}))});
   $$('#catList .nv').forEach(b=>b.onclick=()=>{$('#selCat').value=b.dataset.id;$('#selCat').dispatchEvent(new Event('change',{bubbles:true}))});
@@ -4995,20 +4994,21 @@ function fillSelectors(){
   $('#selCamp').innerHTML=campaigns().map(c=>`<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.start)} – ${esc(c.end)})</option>`).join('')+`<option value="NONE">ไม่มีโปรโมชัน (ผังปกติ)</option>`;
   if(sv)$('#selStore').value=sv; if(cv)$('#selCat').value=cv; if(pv)$('#selCamp').value=pv;
   if(!$('#selStore').value)$('#selStore').selectedIndex=0; if(!$('#selCamp').value)$('#selCamp').selectedIndex=0;
-  syncSide();storeInfo();
+  syncSide();
 }
-function storeInfo(savedConfig){
-  const store=storeById($('#selStore').value);
-  if(!store)return;
-  const next=shelfCfg(store,$('#selCat').value);
+function storeTooltip(store,category,savedConfig){
+  const categories=branchCategories(store);
+  const cat=categories.includes(category)||savedConfig?category:categories[0];
+  const next=shelfCfg(store,cat);
   const c=savedConfig||next;
   const earlier=savedConfig&&!sameFixture(c,next);
-  $('#storeInfo').innerHTML=`${esc(store.zone)} · พื้นที่ขาย ${store.sales_area_sqm} ตร.ม. · Traffic ${store.traffic_index}<br>
+  return `<b>${esc(store.name)}</b>${esc(store.zone)} · พื้นที่ขาย ${esc(store.sales_area_sqm)} ตร.ม. · Traffic ${esc(store.traffic_index)}<br>
+    ${cat?`หมวด ${esc(CATS[cat])}<br>`:''}
     ชั้นวาง ${c.bays} ช่วง × ${c.bay_width_cm} ซม. · ${c.clears.length} ชั้น · ลึก ${c.shelf_depth_cm} ซม.<br>
-    ระยะห่างชั้นบนลงล่าง ${c.clears.join(' / ')} ซม.${earlier?'<br>ขนาดชั้นวางตามผังที่บันทึกไว้ กดสร้างผังเพื่อใช้ขนาดล่าสุด':''}`;
+    ระยะห่างชั้นบนลงล่าง ${c.clears.join(' / ')} ซม.${earlier?'<br>ขนาดตามผังที่บันทึกไว้ กดสร้างผังเพื่อใช้ขนาดล่าสุด':''}`;
 }
-$('#selStore').onchange=()=>{syncSide();storeInfo()};
-$('#selCat').addEventListener('change',()=>{syncSide();storeInfo()});
+$('#selStore').onchange=()=>syncSide();
+$('#selCat').addEventListener('change',()=>syncSide());
 function renderRules(){
   $('#rules').innerHTML=DB.rules.map((r,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${+r.enabled===1?'checked':''}><span><b>${esc(r.rule_id)}</b> ${esc(r.description)}</span></label>`).join('');
   $$('#rules input').forEach(c=>c.onchange=()=>{
@@ -5060,9 +5060,9 @@ function restorePlan(){
     if(BRIEF){$('#briefTxt').value=BRIEF.text;renderBriefOut();setVia()}
     const next=shelfCfg(storeById(ai.store_id),ai.cat);
     if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!sameFixture(ai.cfg,next))){
-      syncSide(ai.cat);syncSide();storeInfo();runGen(false);
+      syncSide(ai.cat);syncSide();runGen(false);
     }else{
-      syncSide(ai.cat);storeInfo(ai.cfg);renderResult();
+      syncSide(ai.cat,ai.cfg);renderResult();
     }
     return true;
   }catch{
@@ -5086,7 +5086,6 @@ async function runGen(full){
     if(full){await animateLog(ai.log); if(tok!==genToken)return}
     else{const L=$('#log');L.innerHTML='';[...ai.log].forEach(l=>{const d=document.createElement('div');d.textContent='› '+l;L.appendChild(d)})}
     const d=document.createElement('div');d.className='ok';d.textContent=`✓ ตรวจสอบข้อกำหนดอัตโนมัติ: ${ai.validation.filter(v=>v.lv==='err').length} ข้อผิดพลาด, ${ai.validation.filter(v=>v.lv==='warn').length} คำเตือน · ประมวลผล ${fmt(ms,0)} ms (เทียบกับคนทำ ~3 ชม.)`;$('#log').appendChild(d);
-    storeInfo(ai.cfg);
     current={ai,base,view:'ai',mode:current&&current.mode||'prod',anim:true,pick:defaultPick(ai),edited:false,status:'draft'};renderResult();savePlan();
   }catch(err){console.error(err);toast('สร้างผังไม่สำเร็จ: '+err.message)}
   finally{if(tok===genToken)btn.disabled=btn2.disabled=false}
@@ -6044,7 +6043,7 @@ $('#btnBatch').onclick=async()=>{
    ${res.map((r,i)=>{const e1=r.base.validation.filter(v=>v.lv==='err').length,e2=r.ai.validation.filter(v=>v.lv==='err').length,d=(r.ai.metrics.rev-r.base.metrics.rev)/r.base.metrics.rev*100;
      return `<tr><td>${esc(r.s.name)}</td><td>${esc(TYPE_TH[r.s.location_type]||r.s.location_type)}</td><td>${esc(r.s.size)}</td><td class="n">${r.ai.metrics.skus}</td><td class="n">${fmt(r.ai.metrics.util*100)}%</td><td class="n"><span class="${e1?'down':''}">${e1}</span> → <span class="${e2?'down':'up'}">${e2}</span></td><td class="n">฿${fmt(r.ai.metrics.rev)}</td><td class="n ${d>=0?'up':'down'}">${d>=0?'+':''}${fmt(d,1)}%</td><td><button class="btn sec sm" data-i="${i}">ดูผัง</button></td></tr>`}).join('')}
    </tbody></table></div></div>`;
-  $$('#batchHost [data-i]').forEach(b=>b.onclick=()=>{const r=res[b.dataset.i];$('#selStore').value=r.s.store_id;syncSide(cat);storeInfo();current={ai:r.ai,base:r.base,view:'ai',mode:'prod',anim:true,pick:defaultPick(r.ai),status:'draft'};renderResult();savePlan();window.scrollTo({top:0,behavior:'smooth'})});
+  $$('#batchHost [data-i]').forEach(b=>b.onclick=()=>{const r=res[b.dataset.i];$('#selStore').value=r.s.store_id;syncSide(cat);current={ai:r.ai,base:r.base,view:'ai',mode:'prod',anim:true,pick:defaultPick(r.ai),status:'draft'};renderResult();savePlan();window.scrollTo({top:0,behavior:'smooth'})});
 };
 
 
@@ -6091,7 +6090,7 @@ async function submitBrief(){
     BRIEF={text,dir:r.dir,via:r.via};
     const d=r.dir; if(d.store_id)$('#selStore').value=d.store_id; if(d.cat)syncSide(d.cat); if(d.campaign)$('#selCamp').value=d.campaign;
     if(d.dos)$('#inDos').value=d.dos; if(d.maxF)$('#inMaxF').value=d.maxF;
-    syncSide();storeInfo();renderBriefOut();setVia();await runGen(true);
+    syncSide();renderBriefOut();setVia();await runGen(true);
   }finally{go.disabled=false;go.textContent='Analyze'}
 }
 $('#briefGo').onclick=submitBrief;
