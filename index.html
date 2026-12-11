@@ -4899,9 +4899,9 @@ $('#upData').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t
       }
     }
     DB[curData]=rows; if(curData==='products'||curData==='stores'){/* keep sales consistent */const have=new Set(DB.sales.map(s=>s.store_id+'|'+s.sku));const extra=genSales(DB.products,DB.stores).filter(s=>!have.has(s.store_id+'|'+s.sku));DB.sales.push(...extra)}
-    if(curData==='rules')renderRules(); fillSelectors(); renderData(); if(current)runGen(false); toast(`นำเข้า ${rows.length} แถวสำเร็จ`);
+    if(curData==='rules')renderRules(); fillSelectors(); renderData(); refreshPlan(); toast(`นำเข้า ${rows.length} แถวสำเร็จ`);
   }catch(err){toast('นำเข้าไม่สำเร็จ: '+err.message)} e.target.value=''})};
-$('#resetData').onclick=()=>{DB=JSON.parse(JSON.stringify(DEFAULT));renderRules();fillSelectors();renderData();if(current)runGen(false);toast('รีเซ็ตข้อมูลจำลองแล้ว')};
+$('#resetData').onclick=()=>{DB=JSON.parse(JSON.stringify(DEFAULT));renderRules();fillSelectors();renderData();refreshPlan();toast('รีเซ็ตข้อมูลจำลองแล้ว')};
 
 /* ============================== TEAM BRIEF ============================== */
 const clampN=(v,a,b)=>Math.max(a,Math.min(b,Number(v)));
@@ -5063,7 +5063,7 @@ function restorePlan(){
     if(BRIEF){$('#briefTxt').value=BRIEF.text;renderBriefOut();setVia()}
     const next=shelfCfg(storeById(ai.store_id),ai.cat);
     if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!sameFixture(ai.cfg,next))){
-      syncSide(ai.cat);syncSide();runGen(false);
+      syncSide(ai.cat);syncSide();refreshPlan();
     }else{
       syncSide(ai.cat,ai.cfg);renderResult();
     }
@@ -5079,6 +5079,28 @@ async function animateLog(lines){
   for(const l of [...pre,...lines]){const d=document.createElement('div');d.textContent='› '+l;L.appendChild(d);L.scrollTop=1e9;await new Promise(r=>setTimeout(r,230))}
 }
 let genToken=0;
+function emptyPlan(store,cat,campId){
+  const cfg=shelfCfg(store,cat);
+  const width=cfg.bays*cfg.bay_width_cm;
+  const zones=zonesFor(cfg.clears.length);
+  const shelves=cfg.clears.map((clear,i)=>({i,clear,zone:zones[i],width,items:[]}));
+  return finalize({kind:'ai',store_id:store.store_id,cat,campId,cfg,width,shelves,
+    delisted:[],insights:[],log:[],dos:opts().dos});
+}
+function showEmptyShelves(){
+  genToken++;
+  $('#btnGen').disabled=false;
+  const store=storeById($('#selStore').value);
+  const cat=$('#selCat').value;
+  if(!store||!cat)return;
+  const ai=emptyPlan(store,cat,$('#selCamp').value);
+  current={ai,base:{...ai,kind:'base'},view:'ai',mode:current?.mode||'prod',pick:null,status:'empty'};
+  renderResult();
+}
+function refreshPlan(){
+  if(!current||current.status==='empty')showEmptyShelves();
+  else runGen(false);
+}
 async function runGen(full){
   const tok=++genToken, btn=$('#btnGen'); btn.disabled=true;
   try{
@@ -5110,14 +5132,14 @@ $('#btnGen').onclick=()=>runGen(true);
 const blockingIssues=plan=>plan.validation.filter(issue=>issue.lv==='err');
 function updateStatus(){
   const chip=$('#stChip');
-  chip.style.display=current?'':'none';
+  chip.style.display=current&&current.status!=='empty'?'':'none';
   if(!current)return;
   const approved=current.status==='approved';
   chip.textContent=approved?'Approved ✓':'AI Draft';
   chip.className='st-chip'+(approved?' ok':'');
 }
 // changing store / category / campaign / settings switches the planogram straight away once one has been generated
-['#selStore','#selCat','#selCamp','#inDos','#inMaxF'].forEach(id=>$(id).addEventListener('change',()=>{if(current)runGen(false)}));
+['#selStore','#selCat','#selCamp','#inDos','#inMaxF'].forEach(id=>$(id).addEventListener('change',refreshPlan));
 function kpiDelta(a,b,pct=true){if(!b)return '';const d=(a-b)/Math.abs(b)*100;return `<span class="d ${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${fmt(Math.abs(d),1)}% vs ผังกลาง</span>`}
 
 /* Shelf tools share the currently selected plan with the existing 2D canvas. */
@@ -5743,6 +5765,7 @@ document.addEventListener('keydown',event=>{
 function renderResult(){
   const {ai,base}=current, plan=current.view==='ai'?ai:base, store=storeById(ai.store_id), camp=campById(ai.campId);
   const m=plan.metrics, b=base.metrics, errN=p=>blockingIssues(p).length;
+  const empty=current.status==='empty';
   $('#insTitle').textContent=current.view==='ai'?'AI Insights · ผัง AI เฉพาะสาขา':'Insights · ผังกลาง';
   const facings=plan.shelves.reduce((a,s)=>a+s.items.reduce((c,i)=>c+i.f,0),0);
   $('#cvHost').innerHTML=`<div class="cvc">
@@ -5756,7 +5779,7 @@ function renderResult(){
           <button type="button" class="btn sec sm canvas-icon" id="btnCanvasFullscreen" title="เต็มจอ" aria-label="เต็มจอ" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${fullscreenEnter}"/></svg></button>
           <button type="button" class="btn sec sm" id="btnShelf3D">ดู 3D</button>
           <button type="button" class="btn sec sm" id="btnShelfPrint">พิมพ์ภาพ</button>
-          <button class="btn sec sm" id="btnCsv"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>CSV</button>
+          <button class="btn sec sm" id="btnCsv" ${empty?'disabled':''}><svg class="ic" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>CSV</button>
         </div>
       </div>
     </div>
@@ -5765,14 +5788,14 @@ function renderResult(){
       <div id="shelfChoices" class="shelf-choices"></div>
     </fieldset>
     <div class="stage" id="gondolaHost">
-      <div class="stage-top"><div>${plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
-      <div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div></div>
-      ${current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
+      <div class="stage-top"><div>${empty?'<span class="chip">เชลฟ์ว่าง</span>':plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
+      ${empty?'':`<div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div>`}</div>
+      ${empty?'<p class="stage-leg">กด “ให้ AI สร้างผัง” หรือ “Analyze” เพื่อจัดสินค้าลงเชลฟ์</p>':current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
       <div class="shelf-line">
         <div id="gdSlot"></div>
         <div id="shelfComparisons" class="shelf-comparisons" aria-label="เชลฟ์เพิ่มเติม" hidden></div>
       </div>
-      ${legendHTML(current.mode)}
+      ${empty?'':legendHTML(current.mode)}
       <div class="tip"></div>
     </div>
     </div>`;
@@ -5783,7 +5806,7 @@ function renderResult(){
   const promos=items.filter(({it})=>it.promo), promoEye=promos.filter(({s})=>s.zone==='eye').length;
   const pc=(n,t)=>t?Math.round(n/t*100):100;
   const dl=(v)=>`<div class="d ${v>=0?'up':'down'}">${v>=0?'▲':'▼'} ${fmt(Math.abs(v),1)}% vs ผังกลาง</div>`;
-  $('#insBody').innerHTML=`
+  $('#insBody').innerHTML=empty?'':`
     <div class="mini">
       <div class="mc g"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="12" width="3" height="7"/><rect x="10.5" y="8" width="3" height="11"/><rect x="16" y="5" width="3" height="14"/></svg><div class="v">฿${fmt(m.rev)}</div><div class="l">ยอดขาย/สัปดาห์</div>${plan===ai?dl(dRev):''}</div>
       <div class="mc"><svg class="ic" viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8M15 7h5v5"/></svg><div class="v">฿${fmt(m.prof)}</div><div class="l">กำไรขั้นต้น/สัปดาห์</div>${plan===ai?dl(dProf):''}</div>
@@ -5815,6 +5838,7 @@ function renderResult(){
   $('#btnShelf3D').onclick=()=>showShelf3D(plan);
   $('#btnShelfPrint').onclick=()=>previewShelfPrint(plan);
   $('#btnCsv').onclick=()=>download(`planogram_${plan.store_id}_${plan.cat}_${plan.campId}.csv`,toCSV(planRows(plan)));
+  $('#detail').hidden=empty;
   if(current.pick)renderDetail(plan,current.view==='ai');
   else $('#detail').innerHTML='<h3>เหตุผลประกอบการจัดวาง</h3><p class="muted small">คลิกสินค้าบนชั้นเพื่อดูว่าทำไม AI วางตำแหน่งนี้ และจำนวน facing เท่านี้</p>';
   updateStatus();
@@ -5834,7 +5858,7 @@ function renderShelfChoices(store,plan){
   const update=()=>{
     const extras=categories.filter(cat=>cat!==plan.cat&&(shelfSelections.get(store.store_id)||[]).includes(cat));
     comparisonPlans=extras.map(cat=>{
-      const build=current.view==='ai'?generatePlan:baselinePlan;
+      const build=current.status==='empty'?emptyPlan:current.view==='ai'?generatePlan:baselinePlan;
       return build(store,cat,plan.campId,opts());
     });
     drawShelfComparisons();
@@ -5866,7 +5890,7 @@ function drawGondola(){
   if(!current)return;const plan=current.view==='ai'?current.ai:current.base,slot=$('#gdSlot');if(!slot)return;
   slot.innerHTML='';
   const g=renderGondola(plan,{mode:current.mode||'prod',animate:!!current.anim,scale:canvasScale(plan),onPick:(si,ii)=>{current.pick=[si,ii];renderDetail(plan,current.view==='ai')}});
-  if(current.view==='ai')bindShelfDrag(g,plan);
+  if(current.view==='ai'&&current.status!=='empty')bindShelfDrag(g,plan);
   slot.appendChild(g);
   if(current.pick){const el=g.querySelector('.pi[data-s="'+current.pick[0]+'"][data-i="'+current.pick[1]+'"]');if(el)el.classList.add('sel')}
 }
@@ -6074,7 +6098,7 @@ function renderBriefOut(){
     (d.store_id?`<span class="dchip">สาขา ${esc(d.store_id)}</span>`:'')+(d.cat?`<span class="dchip">หมวด ${esc(CATS[d.cat])}</span>`:'')+
     d.boost.map(x=>chip('b','เน้น '+nm(x.match)+' ×'+x.factor,x.match)).join('')+d.reduce.map(x=>chip('r','ลด '+nm(x.match)+' ×'+x.factor,x.match)).join('')+d.pin_eye.map(m=>chip('p','ปักระดับสายตา '+nm(m),m)).join('')+
     (d.dos?`<span class="dchip">DoS ${d.dos} วัน</span>`:'')+(d.maxF?`<span class="dchip">facing สูงสุด ${d.maxF}</span>`:'');
-  $('#briefClear').onclick=()=>{BRIEF=null;renderBriefOut();setVia();runGen(false)};
+  $('#briefClear').onclick=()=>{BRIEF=null;renderBriefOut();setVia();refreshPlan()};
 }
 function setVia(){const v=$('#briefVia');v.className='via'+(LLM.ok?' on':'');v.innerHTML='<i></i>'+(LLM.ok?esc('ตีความด้วย LLM'+(LLM.model?' · '+LLM.model:'')):'ตีความด้วยตัวจับคำสำคัญ (ยังไม่ได้ต่อ LLM)')}
 async function submitBrief(){
@@ -6099,8 +6123,8 @@ $('#briefTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.
 
 
 /* ============================== NAV & INIT ============================== */
-$$('#nav button').forEach(b=>b.onclick=()=>{$$('#nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.tab').forEach(t=>t.classList.toggle('active',t.id==='t-'+b.dataset.t));if(b.dataset.t==='data')renderData();if(b.dataset.t==='gen'&&!current)runGen(true)});
-if(!restorePlan()){fillSelectors();renderRules();runGen(false)}
+$$('#nav button').forEach(b=>b.onclick=()=>{$$('#nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.tab').forEach(t=>t.classList.toggle('active',t.id==='t-'+b.dataset.t));if(b.dataset.t==='data')renderData();if(b.dataset.t==='gen'&&!current)showEmptyShelves()});
+if(!restorePlan()){fillSelectors();renderRules();showEmptyShelves()}
 </script>
 </body>
 </html>
