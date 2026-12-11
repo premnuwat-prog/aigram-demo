@@ -5024,6 +5024,14 @@ const shelfSelections=new Map();
 const PLAN_STORAGE='aigram-demo:plan:v1';
 function savePlan(){
   try{
+    if(current.status==='empty'){
+      const previous=JSON.parse(localStorage.getItem(PLAN_STORAGE));
+      if(previous?.plan?.status&&previous.plan.status!=='empty'){
+        previous.shelfSelections=[...shelfSelections];
+        localStorage.setItem(PLAN_STORAGE,JSON.stringify(previous));
+        return true;
+      }
+    }
     const {ai,base,view,mode,pick,edited,status}=current;
     localStorage.setItem(PLAN_STORAGE,JSON.stringify({
       plan:{ai,base,view,mode,pick,edited,status}, data:DB, brief:BRIEF, options:opts(), branchFixtures:true, branchRange:true,shelfSelections:[...shelfSelections]
@@ -5034,7 +5042,7 @@ function savePlan(){
     return false;
   }
 }
-function restorePlan(){
+function restorePlan(startEmpty=false){
   try{
     const saved=JSON.parse(localStorage.getItem(PLAN_STORAGE));
     if(!saved)return false;
@@ -5060,6 +5068,12 @@ function restorePlan(){
     fillSelectors();renderRules();
     $('#selStore').value=ai.store_id;$('#selCat').value=ai.cat;$('#selCamp').value=ai.campId;
     $('#inDos').value=saved.options.dos;$('#inMaxF').value=saved.options.maxF;
+    if(startEmpty){
+      BRIEF=null;
+      syncSide();
+      showEmptyShelves();
+      return true;
+    }
     if(BRIEF){$('#briefTxt').value=BRIEF.text;renderBriefOut();setVia()}
     const next=shelfCfg(storeById(ai.store_id),ai.cat);
     if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!sameFixture(ai.cfg,next))){
@@ -5762,6 +5776,15 @@ document.addEventListener('keydown',event=>{
   }
 });
 
+function hasSavedPlan(){
+  try{
+    const saved=JSON.parse(localStorage.getItem(PLAN_STORAGE));
+    return !!saved?.plan?.ai&&saved.plan.status!=='empty';
+  }catch{
+    return false;
+  }
+}
+
 function renderResult(){
   const {ai,base}=current, plan=current.view==='ai'?ai:base, store=storeById(ai.store_id), camp=campById(ai.campId);
   const m=plan.metrics, b=base.metrics, errN=p=>blockingIssues(p).length;
@@ -5791,6 +5814,7 @@ function renderResult(){
       <div class="stage-top"><div>${empty?'<span class="chip">เชลฟ์ว่าง</span>':plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
       ${empty?'':`<div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div>`}</div>
       ${empty?'<p class="stage-leg">กด “ให้ AI สร้างผัง” หรือ “Analyze” เพื่อจัดสินค้าลงเชลฟ์</p>':current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
+      ${empty&&hasSavedPlan()?'<div class="row" style="justify-content:center;margin:10px 0"><button type="button" class="btn sec sm" id="btnLoadSaved">เปิดผังที่บันทึกไว้</button></div>':''}
       <div class="shelf-line">
         <div id="gdSlot"></div>
         <div id="shelfComparisons" class="shelf-comparisons" aria-label="เชลฟ์เพิ่มเติม" hidden></div>
@@ -5833,6 +5857,13 @@ function renderResult(){
       updateCanvasControls();
     };
   }
+  const loadSaved=$('#btnLoadSaved');
+  if(loadSaved)loadSaved.onclick=()=>{
+    if(!restorePlan()){
+      fillSelectors();renderRules();showEmptyShelves();
+      toast('เปิดผังที่บันทึกไว้ไม่สำเร็จ');
+    }
+  };
   $('#btnCanvasFullscreen').onclick=toggleCanvasFullscreen;
   updateCanvasControls();
   $('#btnShelf3D').onclick=()=>showShelf3D(plan);
@@ -6124,7 +6155,7 @@ $('#briefTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.
 
 /* ============================== NAV & INIT ============================== */
 $$('#nav button').forEach(b=>b.onclick=()=>{$$('#nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.tab').forEach(t=>t.classList.toggle('active',t.id==='t-'+b.dataset.t));if(b.dataset.t==='data')renderData();if(b.dataset.t==='gen'&&!current)showEmptyShelves()});
-if(!restorePlan()){fillSelectors();renderRules();showEmptyShelves()}
+if(!restorePlan(true)){fillSelectors();renderRules();showEmptyShelves()}
 </script>
 </body>
 </html>
