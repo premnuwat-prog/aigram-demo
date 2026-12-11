@@ -4510,6 +4510,31 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=(n,d=0)=>Number(n).toLocaleString('th-TH',{maximumFractionDigits:d,minimumFractionDigits:d});
 const P=sku=>DB.products.find(p=>p.sku===sku);
 const storeById=id=>DB.stores.find(s=>s.store_id===id);
+// Demo category priorities by location. Larger branches carry more of the range.
+const CATEGORY_PRIORITY={
+  office:'BV CF BK SN ST ND PC CE HH CH BB PT',
+  school:'SN BV ST BK ND CE PC CF BB CH HH PT',
+  gas:'BV SN CF ND PC BK HH CE CH PT BB ST',
+  residential:'ND BV SN CH HH BB PC CE PT CF BK ST',
+  tourist:'BV SN PC BK CF ND ST CE HH BB CH PT',
+  hospital:'BV PC BB BK SN CE ND CF HH CH ST PT',
+};
+const CATEGORY_COUNTS={S:5,M:8,L:10};
+function branchCategories(store) {
+  const available=new Set(DB.products.map(product=>product.cat));
+  const priority=CATEGORY_PRIORITY[store?.location_type];
+  const categories=(priority?priority.split(' ').slice(0,CATEGORY_COUNTS[store.size]??8):Object.keys(CATS))
+    .filter(category=>available.has(category));
+  return categories.length?categories:Object.keys(CATS).filter(category=>available.has(category));
+}
+function branchProducts(store,category) {
+  const products=DB.products.filter(product=>product.cat===category);
+  const range={S:.6,M:.75,L:.9}[store.size]??1;
+  return products.map(product=>({product,demand:salesOf(store,product.sku)}))
+    .sort((a,b)=>Number(+b.product.must_have===1)-Number(+a.product.must_have===1)||b.demand-a.demand)
+    .slice(0,Math.max(Math.ceil(products.length*range),products.filter(product=>+product.must_have===1).length))
+    .map(({product})=>product);
+}
 function shelfCfg(store,category) {
   const rows=DB.shelves;
   const c=rows.find(row=>row.store_id===store.store_id&&row.category===category)
@@ -4548,11 +4573,11 @@ function generatePlan(store,cat,campId,opt){
   const R=rulesOn(), camp=campById(campId), cfg=shelfCfg(store,cat);
   const width=cfg.bays*cfg.bay_width_cm, zones=zonesFor(cfg.clears.length);
   const DOS=opt.dos, MAXF=opt.maxF, log=[], insights=[], DIR=opt.dir||null;
-  const prods=DB.products.filter(p=>p.cat===cat);
+  const prods=opt.products??branchProducts(store,cat);
   log.push(`โหลดข้อมูล ${prods.length} SKU หมวด "${CATS[cat]}" · สาขา ${store.name} (${TYPE_TH[store.location_type]||store.location_type}, ขนาด ${store.size})`);
   log.push(`ชั้นวาง: ${cfg.bays} bay × ${cfg.bay_width_cm} ซม. × ${cfg.clears.length} ชั้น = พื้นที่ ${fmt(width*cfg.clears.length)} ซม.เชิงเส้น`);
   // demand & score
-  const avg=prods.reduce((a,p)=>a+salesOf(store,p.sku),0)/prods.length;
+  const avg=prods.reduce((a,p)=>a+salesOf(store,p.sku),0)/Math.max(1,prods.length);
   const rows=prods.map(p=>{
     const base=salesOf(store,p.sku), promo=camp.items[p.sku];
     const wk=base*(promo?+promo.lift:1);
@@ -4673,7 +4698,7 @@ function generatePlan(store,cat,campId,opt){
 function baselinePlan(store,cat,campId,opt){
   const avgStore={store_id:'AVG',name:'ค่าเฉลี่ยเครือข่าย',location_type:'avg',size:'M',traffic_index:1};
   const saved=DB.rules; DB.rules=DB.rules.map(r=>({...r,enabled:r.rule_id==='R8'?0:1}));
-  const t=generatePlan(avgStore,cat,campId,{...opt,dir:null});
+  const t=generatePlan(avgStore,cat,campId,{...opt,dir:null,products:branchProducts(store,cat)});
   DB.rules=saved;
   const cfg=shelfCfg(store,cat), width=cfg.bays*cfg.bay_width_cm, zones=zonesFor(cfg.clears.length);
   const n=cfg.clears.length, tn=t.shelves.length;
@@ -4930,10 +4955,17 @@ const ICO={
   ST: "<path d=\"M12 5H5v15h12v-7M5 9H3m2 4H3m2 4H3m6-7h2m-2 4h3m1-3 5-5 2 2-5 5-3 1zM17 7l2 2\"/>"
 };
 const svgi=k=>'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+ICO[k]+'</svg>';
-function syncSide(){
-  const cur=$('#selStore').value, cat=$('#selCat').value;
+function syncSide(savedCategory){
+  const cur=$('#selStore').value;
+  const select=$('#selCat');
+  const store=storeById(cur);
+  const categories=branchCategories(store);
+  const cat=savedCategory||(categories.includes(select.value)?select.value:categories[0]);
+  const options=savedCategory&&!categories.includes(savedCategory)?[...categories,savedCategory]:categories;
+  select.innerHTML=options.map(key=>`<option value="${key}">${esc(CATS[key])}</option>`).join('');
+  select.value=cat??'';
   $('#storeList').innerHTML=DB.stores.map(st=>`<button class="nv${st.store_id===cur?' on':''}" data-id="${esc(st.store_id)}">${svgi('store')}<span>${esc(st.name)}<small>${esc(TYPE_TH[st.location_type]||st.location_type)} · ขนาด ${esc(st.size)}</small></span></button>`).join('');
-  $('#catList').innerHTML=Object.entries(CATS).map(([k,v])=>`<button class="nv${k===cat?' on':''}" data-id="${k}">${svgi(k)}<span>${esc(v)}</span></button>`).join('');
+  $('#catList').innerHTML=options.map(k=>`<button class="nv${k===cat?' on':''}" data-id="${k}">${svgi(k)}<span>${esc(CATS[k])}${categories.includes(k)?`<small>${branchProducts(store,k).length} SKU ในสาขา</small>`:'<small>หมวดจากผังที่บันทึกไว้</small>'}</span></button>`).join('');
   $$('#storeList .nv').forEach(b=>b.onclick=()=>{$('#selStore').value=b.dataset.id;$('#selStore').dispatchEvent(new Event('change',{bubbles:true}))});
   $$('#catList .nv').forEach(b=>b.onclick=()=>{$('#selCat').value=b.dataset.id;$('#selCat').dispatchEvent(new Event('change',{bubbles:true}))});
 }
@@ -4944,7 +4976,7 @@ function fillSelectors(){
   $('#selCamp').innerHTML=campaigns().map(c=>`<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.start)} – ${esc(c.end)})</option>`).join('')+`<option value="NONE">ไม่มีโปรโมชัน (ผังปกติ)</option>`;
   if(sv)$('#selStore').value=sv; if(cv)$('#selCat').value=cv; if(pv)$('#selCamp').value=pv;
   if(!$('#selStore').value)$('#selStore').selectedIndex=0; if(!$('#selCamp').value)$('#selCamp').selectedIndex=0;
-  storeInfo();syncSide();
+  syncSide();storeInfo();
 }
 function storeInfo(savedConfig){
   const store=storeById($('#selStore').value);
@@ -4956,8 +4988,8 @@ function storeInfo(savedConfig){
     ชั้นวาง ${c.bays} ช่วง × ${c.bay_width_cm} ซม. · ${c.clears.length} ชั้น · ลึก ${c.shelf_depth_cm} ซม.<br>
     ระยะห่างชั้นบนลงล่าง ${c.clears.join(' / ')} ซม.${earlier?'<br>ขนาดชั้นวางตามผังที่บันทึกไว้ กดสร้างผังเพื่อใช้ขนาดล่าสุด':''}`;
 }
-$('#selStore').onchange=()=>{storeInfo();syncSide()};
-$('#selCat').addEventListener('change',()=>{storeInfo();syncSide()});
+$('#selStore').onchange=()=>{syncSide();storeInfo()};
+$('#selCat').addEventListener('change',()=>{syncSide();storeInfo()});
 function renderRules(){
   $('#rules').innerHTML=DB.rules.map((r,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${+r.enabled===1?'checked':''}><span><b>${esc(r.rule_id)}</b> ${esc(r.description)}</span></label>`).join('');
   $$('#rules input').forEach(c=>c.onchange=()=>{
@@ -4975,7 +5007,7 @@ function savePlan(status=current.status){
   try{
     const {ai,base,view,mode,pick,edited}=current;
     localStorage.setItem(PLAN_STORAGE,JSON.stringify({
-      plan:{ai,base,view,mode,pick,edited,status}, data:DB, brief:BRIEF, options:opts(), branchFixtures:true
+      plan:{ai,base,view,mode,pick,edited,status}, data:DB, brief:BRIEF, options:opts(), branchFixtures:true, branchRange:true
     }));
     return true;
   }catch{
@@ -5001,12 +5033,11 @@ function restorePlan(){
     $('#selStore').value=ai.store_id;$('#selCat').value=ai.cat;$('#selCamp').value=ai.campId;
     $('#inDos').value=saved.options.dos;$('#inMaxF').value=saved.options.maxF;
     if(BRIEF){$('#briefTxt').value=BRIEF.text;renderBriefOut();setVia()}
-    syncSide();
     const next=shelfCfg(storeById(ai.store_id),ai.cat);
-    if(!current.edited&&current.status==='draft'&&!sameFixture(ai.cfg,next)){
-      storeInfo();runGen(false);
+    if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!sameFixture(ai.cfg,next))){
+      syncSide(ai.cat);syncSide();storeInfo();runGen(false);
     }else{
-      storeInfo(ai.cfg);renderResult();
+      syncSide(ai.cat);storeInfo(ai.cfg);renderResult();
     }
     return true;
   }catch{
@@ -5023,7 +5054,9 @@ let genToken=0;
 async function runGen(full){
   const tok=++genToken, btn=$('#btnGen'), btn2=$('#btnOpt'); btn.disabled=btn2.disabled=true;
   try{
+    syncSide();
     const store=storeById($('#selStore').value),cat=$('#selCat').value,camp=$('#selCamp').value;
+    if(!store||!cat){toast('ไม่มีหมวดสินค้าสำหรับสาขานี้');return}
     const t0=performance.now();const ai=generatePlan(store,cat,camp,opts());const base=baselinePlan(store,cat,camp,opts());const ms=performance.now()-t0;
     if(full){await animateLog(ai.log); if(tok!==genToken)return}
     else{const L=$('#log');L.innerHTML='';[...ai.log].forEach(l=>{const d=document.createElement('div');d.textContent='› '+l;L.appendChild(d)})}
@@ -5862,17 +5895,18 @@ function planRows(plan){const st=storeById(plan.store_id);const out=[];plan.shel
 
 $('#btnBatch').onclick=async()=>{
   const cat=$('#selCat').value,camp=$('#selCamp').value;const t0=performance.now();
-  const res=DB.stores.map(s=>({s,ai:generatePlan(s,cat,camp,opts()),base:baselinePlan(s,cat,camp,opts())}));const ms=performance.now()-t0;
+  const res=DB.stores.filter(s=>branchCategories(s).includes(cat)).map(s=>({s,ai:generatePlan(s,cat,camp,opts()),base:baselinePlan(s,cat,camp,opts())}));const ms=performance.now()-t0;
   await animateLog([`สร้างผังหมวด "${CATS[cat]}" ให้ ${res.length} สาขาพร้อมกัน…`,...res.map(r=>`${r.s.name}: ${r.ai.metrics.skus} SKU · ใช้พื้นที่ ${fmt(r.ai.metrics.util*100)}% · ผิดกฎ ${r.ai.validation.filter(v=>v.lv==='err').length}`)]);
   const d=document.createElement('div');d.className='ok';d.textContent=`✓ เสร็จ ${res.length} ผังใน ${fmt(ms)} ms · ถ้าทำด้วยคน ≈ ${res.length*3} ชั่วโมง`;$('#log').appendChild(d);
+  if(!res.length)return;
   const sum=res.reduce((a,r)=>({ai:a.ai+r.ai.metrics.rev,b:a.b+r.base.metrics.rev}),{ai:0,b:0});
   $('#batchHost').innerHTML=`<div class="card"><h3>ผลการสร้างผังทุกสาขา — ${CATS[cat]}</h3>
-   <p class="small muted">สร้างแล้ว ${res.length} ผัง · ยอดขายคาดการณ์รวม/สัปดาห์: AI ฿${fmt(sum.ai)} vs ผังกลาง ฿${fmt(sum.b)} (<b class="${sum.ai>=sum.b?'up':'down'}">${sum.ai>=sum.b?'+':''}${fmt((sum.ai-sum.b)/sum.b*100,1)}%</b>)</p>
+   <p class="small muted">สร้างแล้ว ${res.length} จาก ${DB.stores.length} สาขาที่มีหมวดนี้ · ยอดขายคาดการณ์รวม/สัปดาห์: AI ฿${fmt(sum.ai)} vs ผังกลาง ฿${fmt(sum.b)} (<b class="${sum.ai>=sum.b?'up':'down'}">${sum.ai>=sum.b?'+':''}${fmt((sum.ai-sum.b)/sum.b*100,1)}%</b>)</p>
    <div class="tblwrap"><table><thead><tr><th>สาขา</th><th>ทำเล</th><th>ขนาด</th><th class="n">SKU บนชั้น</th><th class="n">ใช้พื้นที่</th><th class="n">ผิดกฎ (ผังกลาง → AI)</th><th class="n">ยอดขาย/สัปดาห์ AI</th><th class="n">vs ผังกลาง</th><th></th></tr></thead><tbody>
    ${res.map((r,i)=>{const e1=r.base.validation.filter(v=>v.lv==='err').length,e2=r.ai.validation.filter(v=>v.lv==='err').length,d=(r.ai.metrics.rev-r.base.metrics.rev)/r.base.metrics.rev*100;
      return `<tr><td>${esc(r.s.name)}</td><td>${esc(TYPE_TH[r.s.location_type]||r.s.location_type)}</td><td>${esc(r.s.size)}</td><td class="n">${r.ai.metrics.skus}</td><td class="n">${fmt(r.ai.metrics.util*100)}%</td><td class="n"><span class="${e1?'down':''}">${e1}</span> → <span class="${e2?'down':'up'}">${e2}</span></td><td class="n">฿${fmt(r.ai.metrics.rev)}</td><td class="n ${d>=0?'up':'down'}">${d>=0?'+':''}${fmt(d,1)}%</td><td><button class="btn sec sm" data-i="${i}">ดูผัง</button></td></tr>`}).join('')}
    </tbody></table></div></div>`;
-  $$('#batchHost [data-i]').forEach(b=>b.onclick=()=>{const r=res[b.dataset.i];$('#selStore').value=r.s.store_id;storeInfo();syncSide();current={ai:r.ai,base:r.base,view:'ai',mode:'prod',anim:true,pick:defaultPick(r.ai),status:'draft'};renderResult();savePlan();window.scrollTo({top:0,behavior:'smooth'})});
+  $$('#batchHost [data-i]').forEach(b=>b.onclick=()=>{const r=res[b.dataset.i];$('#selStore').value=r.s.store_id;syncSide(cat);storeInfo();current={ai:r.ai,base:r.base,view:'ai',mode:'prod',anim:true,pick:defaultPick(r.ai),status:'draft'};renderResult();savePlan();window.scrollTo({top:0,behavior:'smooth'})});
 };
 
 
@@ -5880,7 +5914,7 @@ $('#btnBatch').onclick=async()=>{
 const BRIEF_EX=['สาขา A05 เน้นน้ำดื่มกับเกลือแร่ สำหรับนักท่องเที่ยว','หมวดขนม เน้นสินค้าโปรโมชันและสินค้าสำหรับเด็ก','ปักชาเขียวไว้ระดับสายตา เน้นกาแฟ Days of Supply 5 วัน','สาขา A02 หมวดเครื่องดื่ม เน้นน้ำอัดลม ลดน้ำดื่ม 1.5L'];
 $('#briefEx').innerHTML=BRIEF_EX.map((t,i)=>`<button data-i="${i}">${esc(t)}</button>`).join('');
 $$('#briefEx button').forEach(b=>b.onclick=()=>{$('#briefTxt').value=BRIEF_EX[+b.dataset.i];submitBrief()});
-function briefContext(){return{categories:CATS,stores:DB.stores.map(x=>({store_id:x.store_id,type:x.location_type,size:x.size})),campaigns:campaigns().map(c=>({id:c.id,name:c.name})),
+function briefContext(){return{categories:CATS,stores:DB.stores.map(x=>({store_id:x.store_id,type:x.location_type,size:x.size,categories:branchCategories(x)})),campaigns:campaigns().map(c=>({id:c.id,name:c.name})),
   products:DB.products.map(x=>({sku:x.sku,name:x.name,brand:x.brand,cat:x.cat,tags:x.tags}))}}
 async function interpretBrief(text){
   if(LLM.ok){
@@ -5911,10 +5945,15 @@ async function submitBrief(){
   try{
     const r=await interpretBrief(text);
     if(dirEmpty(r.dir)){toast('ยังไม่เข้าใจโจทย์ — ลองระบุสินค้า กลุ่มลูกค้า หรือหมวดให้ชัดขึ้น');return}
+    const target=storeById(r.dir.store_id||$('#selStore').value);
+    if(r.dir.cat&&!branchCategories(target).includes(r.dir.cat)){
+      toast(`${target.name} ไม่มีหมวด ${CATS[r.dir.cat]}`);
+      return;
+    }
     BRIEF={text,dir:r.dir,via:r.via};
-    const d=r.dir; if(d.store_id)$('#selStore').value=d.store_id; if(d.cat)$('#selCat').value=d.cat; if(d.campaign)$('#selCamp').value=d.campaign;
+    const d=r.dir; if(d.store_id)$('#selStore').value=d.store_id; if(d.cat)syncSide(d.cat); if(d.campaign)$('#selCamp').value=d.campaign;
     if(d.dos)$('#inDos').value=d.dos; if(d.maxF)$('#inMaxF').value=d.maxF;
-    storeInfo();syncSide();renderBriefOut();setVia();await runGen(true);
+    syncSide();storeInfo();renderBriefOut();setVia();await runGen(true);
   }finally{go.disabled=false;go.textContent='ให้ AI ออกแบบผัง'}
 }
 $('#briefGo').onclick=submitBrief;
