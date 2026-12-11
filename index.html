@@ -203,7 +203,6 @@ body.canvas-expanded{overflow:hidden}
 .pi.sel:before{content:attr(data-hl);position:absolute;left:-2px;bottom:calc(100% + 8px);background:var(--brand);color:#fff;font-size:11px;font-weight:600;padding:3px 9px;border-radius:6px;white-space:nowrap;z-index:9;box-shadow:0 4px 10px rgba(31,42,68,.3)}
 .pi.sel[data-hlp="1"]:before{background:#f59f00;color:#3a2600}
 .ins h3{margin:0 0 10px;font-size:18px}
-.ins .btn.blk{width:100%;justify-content:center;padding:11px;font-size:15px;margin-bottom:14px}
 .mini{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
 .mc{border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
 .mc .ic{width:22px;height:22px;padding:4px;box-sizing:content-box;border-radius:7px;background:var(--brand-t);color:var(--brand);margin-bottom:2px}
@@ -378,7 +377,6 @@ body.canvas-expanded{overflow:hidden}
       </div>
       <aside class="ins">
         <h3 id="insTitle">AI Insights</h3>
-        <button class="btn blk" id="btnOpt" data-tip="<b>Optimize</b>สั่ง AI คำนวณผังใหม่ทั้งชั้นด้วยตัวเพิ่มประสิทธิภาพเต็มรูปแบบ: ประเมินยอดขายคาดการณ์ ปรับ facing ตามวันขายคงเหลือ และลองสลับตำแหน่งสินค้าเพื่อหาผังที่ยอดขายสูงขึ้น โดยยังรักษากฎ Merchandising ทั้งหมด การแก้ไขด้วยมือจะถูกแทนที่">Optimize</button>
         <div id="insBody"></div>
       </aside>
     </div>
@@ -5082,7 +5080,7 @@ async function animateLog(lines){
 }
 let genToken=0;
 async function runGen(full){
-  const tok=++genToken, btn=$('#btnGen'), btn2=$('#btnOpt'); btn.disabled=btn2.disabled=true;
+  const tok=++genToken, btn=$('#btnGen'); btn.disabled=true;
   try{
     syncSide();
     const store=storeById($('#selStore').value),cat=$('#selCat').value,camp=$('#selCamp').value;
@@ -5093,7 +5091,7 @@ async function runGen(full){
     const d=document.createElement('div');d.className='ok';d.textContent=`✓ ตรวจสอบข้อกำหนดอัตโนมัติ: ${ai.validation.filter(v=>v.lv==='err').length} ข้อผิดพลาด, ${ai.validation.filter(v=>v.lv==='warn').length} คำเตือน · ประมวลผล ${fmt(ms,0)} ms (เทียบกับคนทำ ~3 ชม.)`;$('#log').appendChild(d);
     current={ai,base,view:'ai',mode:current&&current.mode||'prod',anim:true,pick:defaultPick(ai),edited:false,status:'draft'};renderResult();savePlan();
   }catch(err){console.error(err);toast('สร้างผังไม่สำเร็จ: '+err.message)}
-  finally{if(tok===genToken)btn.disabled=btn2.disabled=false}
+  finally{if(tok===genToken)btn.disabled=false}
 }
 function defaultPick(plan){
   let best=null;
@@ -5101,7 +5099,6 @@ function defaultPick(plan){
   return best?best.p:null;
 }
 $('#btnGen').onclick=()=>runGen(true);
-$('#btnOpt').onclick=()=>runGen(true);
 (function(){const t=document.createElement('div');t.className='gtip';document.body.appendChild(t);
   const show=el=>{t.innerHTML=el.dataset.tip;t.style.display='block';const r=el.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;
     let x=Math.min(Math.max(8,r.left+r.width/2-w/2),innerWidth-w-8),y=r.top-h-8;if(y<8)y=r.bottom+8;t.style.left=x+'px';t.style.top=y+'px'};
