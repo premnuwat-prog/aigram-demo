@@ -372,7 +372,7 @@ body.canvas-expanded{overflow:hidden}
       <div class="brief">
         <h3><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4zM8 9h8M8 12.5h5"/></svg>โจทย์จากทีม Planogram<span class="via" id="briefVia"><i></i>—</span></h3>
         <textarea id="briefTxt" placeholder="พิมพ์ความต้องการเป็นภาษาไทย เช่น สาขา A05 เน้นน้ำดื่มกับเกลือแร่สำหรับนักท่องเที่ยว และปักชาเขียวไว้ระดับสายตา"></textarea>
-        <div class="row" style="margin-top:8px"><button class="btn" id="briefGo">ให้ AI ออกแบบผัง</button><span class="small muted">Ctrl/⌘ + Enter</span></div>
+        <div class="row" style="margin-top:8px"><button class="btn" id="briefGo">Analyze</button><span class="small muted">Ctrl/⌘ + Enter</span></div>
         <div class="ex" id="briefEx"></div>
         <div class="bout" id="briefOut"></div>
       </div>
@@ -6092,7 +6092,7 @@ async function submitBrief(){
     const d=r.dir; if(d.store_id)$('#selStore').value=d.store_id; if(d.cat)syncSide(d.cat); if(d.campaign)$('#selCamp').value=d.campaign;
     if(d.dos)$('#inDos').value=d.dos; if(d.maxF)$('#inMaxF').value=d.maxF;
     syncSide();storeInfo();renderBriefOut();setVia();await runGen(true);
-  }finally{go.disabled=false;go.textContent='ให้ AI ออกแบบผัง'}
+  }finally{go.disabled=false;go.textContent='Analyze'}
 }
 $('#briefGo').onclick=submitBrief;
 $('#briefTxt').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submitBrief()}});
