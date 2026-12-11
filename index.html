@@ -70,10 +70,10 @@ td.n,th.n{text-align:right}
 .shelf-choice input{width:auto;margin:0;accent-color:var(--brand)}
 .shelf-choice:has(:checked){background:#eef1ff;color:var(--brand)}
 .shelf-choice:has(:disabled){cursor:default}
-.shelf-comparisons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;margin-top:12px}
+.shelf-line,.shelf-comparisons{display:flex;align-items:flex-end;gap:16px}
+.shelf-line{width:max-content;min-width:100%;justify-content:center}
+.shelf-line>*{flex:none}
 .shelf-comparisons[hidden]{display:none}
-.shelf-preview{min-width:0;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:12px}
-.shelf-preview .gd{margin:0 auto}
 .shelf-preview .pi{cursor:default}
 .stage{position:relative;background:radial-gradient(120% 90% at 50% -10%,#2c3577 0%,#141C33 55%,#0b1020 100%);border-radius:14px;padding:18px 20px 40px;overflow-x:auto;overflow-y:hidden;margin-top:12px}
 .stage:before{content:"";position:absolute;left:50%;top:-60px;width:80%;height:130%;transform:translateX(-50%);background:radial-gradient(ellipse at top,rgba(255,238,200,.20),transparent 62%);pointer-events:none}
@@ -4796,8 +4796,11 @@ function svgProduct(p,w,h){
 }
 const HEAT=[[79,70,229],[34,211,238],[18,184,134],[245,159,0]];
 function heatColor(r){r=Math.max(0,Math.min(1,r))*(HEAT.length-1);const i=Math.min(HEAT.length-2,Math.floor(r)),t=r-i,a=HEAT[i],b=HEAT[i+1];return `rgba(${a.map((v,k)=>Math.round(v+(b[k]-v)*t)).join(',')},.78)`}
-function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=false}={}){
-  const u=Math.max(preview ? 0.5 : 2.2,Math.min(4.6,(maxW-110)/plan.width)), W=plan.width*u, side=14;
+function gondolaScale(plan,maxWidth){
+  return Math.max(2.2,Math.min(4.6,(maxWidth-110)/plan.width));
+}
+function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=false,scale}={}){
+  const u=scale??gondolaScale(plan,maxW), W=plan.width*u, side=14;
   const store=storeById(plan.store_id);
   const revs=plan.shelves.flatMap(s=>s.items.map(it=>it.wk*P(it.sku).price)), maxRev=Math.max(1,...revs);
   const g=document.createElement('div');g.className='gd'+(animate?' anim':'');g.style.width=(W+side*2)+'px';g.style.setProperty('--hc',CAT_COLOR[plan.cat]||'#3b5bdb');
@@ -5699,11 +5702,13 @@ function renderResult(){
       <div class="stage-top"><div>${plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
       <div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div></div>
       ${current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
-      <div id="gdSlot"></div>
+      <div class="shelf-line">
+        <div id="gdSlot"></div>
+        <div id="shelfComparisons" class="shelf-comparisons" aria-label="เชลฟ์เพิ่มเติม" hidden></div>
+      </div>
       ${legendHTML(current.mode)}
       <div class="tip"></div>
     </div>
-    <div id="shelfComparisons" class="shelf-comparisons" aria-label="เชลฟ์เพิ่มเติม" hidden></div>
     </div>`;
   renderShelfChoices(store,plan);
   const dRev=b.rev?(m.rev-b.rev)/b.rev*100:0, dProf=b.prof?(m.prof-b.prof)/b.prof*100:0;
@@ -5774,15 +5779,13 @@ function drawShelfComparisons(){
   if(!host)return;
   host.hidden=comparisonPlans.length===0;
   host.replaceChildren();
-  const cards=comparisonPlans.map(()=>{
-    const card=document.createElement('div');
-    card.className='shelf-preview';
-    host.appendChild(card);
-    return card;
-  });
-  cards.forEach((card,index)=>{
-    card.appendChild(renderGondola(comparisonPlans[index],{mode:current.mode||'prod',maxW:card.clientWidth+72,preview:true}));
-  });
+  const main=current.view==='ai'?current.ai:current.base;
+  const scale=gondolaScale(main,$('#gondolaHost').clientWidth);
+  for(const plan of comparisonPlans){
+    const shelf=renderGondola(plan,{mode:current.mode||'prod',scale,preview:true});
+    shelf.classList.add('shelf-preview');
+    host.appendChild(shelf);
+  }
 }
 
 function drawGondola(){
