@@ -4511,7 +4511,7 @@ function genSales(products,stores){
   const r=rng(2026),out=[];
   stores.forEach(s=>products.forEach(p=>{
     const u=Math.max(1,Math.round(p.base_units_wk*s.traffic_index*affinity(s.location_type,p.tags)*(0.85+r()*0.3)));
-    out.push({store_id:s.store_id,sku:p.sku,avg_units_wk:u,stock_on_hand:Math.round(u*(0.3+r()*0.9))});
+    out.push({store_id:s.store_id,sku:p.sku,avg_units_wk:u,stock_on_hand:Math.round(u*(3+r()*2))});
   }));
   return out;
 }
