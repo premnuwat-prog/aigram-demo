@@ -5829,7 +5829,7 @@ function renderResult(){
   const okCover=items.filter(({it})=>it.f*it.u/((it.wk/7)||1)>=plan.dos).length;
   const promos=items.filter(({it})=>it.promo), promoEye=promos.filter(({s})=>s.zone==='eye').length;
   const pc=(n,t)=>t?Math.round(n/t*100):100;
-  const dl=(v)=>`<div class="d ${v>=0?'up':'down'}">${v>=0?'▲':'▼'} ${fmt(Math.abs(v),1)}% vs ผังกลาง</div>`;
+  const dl=(v)=>`<div class="d ${v>=0?'up':'down'}">${v>=0?'▲':'▼'} ${fmt(Math.abs(v),1)}%</div>`;
   $('#insBody').innerHTML=empty?'':`
     <div class="mini">
       <div class="mc g"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="12" width="3" height="7"/><rect x="10.5" y="8" width="3" height="11"/><rect x="16" y="5" width="3" height="14"/></svg><div class="v">฿${fmt(m.rev)}</div><div class="l">ยอดขาย/สัปดาห์</div>${plan===ai?dl(dRev):''}</div>
