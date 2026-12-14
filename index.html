@@ -59,6 +59,8 @@ td.n,th.n{text-align:right}
 .tblwrap{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .chk{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:13px;color:var(--ink)}
 .chk input{margin-top:3px}
+#rules .chk.rule-violation{background:#fff1f2;border-inline-start:3px solid #e11d48;border-radius:7px;padding:6px 8px;color:#9f1239}
+#rules .rule-alert{display:block;font-size:11px;font-weight:700;margin-top:2px}
 .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;font-weight:600;background:var(--brand-t);color:var(--brand)}
 .tag.ok{background:#e3f8f0;color:var(--ok)}.tag.warn{background:#fff5e0;color:var(--warn)}.tag.err{background:#ffeaea;color:var(--err)}.tag.gray{background:#f1f3f5;color:#495057}
 /* shelf */
@@ -357,6 +359,7 @@ body.canvas-expanded{overflow:hidden}
         <label>Facing สูงสุดต่อ SKU</label><input type="number" id="inMaxF" value="8" min="2" max="12">
         <div class="side-h">Merchandising Rules</div>
         <div id="rules"></div>
+        <div id="ruleAlertStatus" class="small down" role="status"></div>
       </details>
       <button class="btn" id="btnGen" data-tip="<b>ให้ AI สร้างผัง</b>สร้างผังของสาขาและหมวดที่เลือก ตามการตั้งค่าและโจทย์จากทีม"><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9.6 14.5l1.4-5 1.4 5M10.1 13h1.8M14.6 9.5v5"/><path d="M19 2.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>ให้ AI สร้างผัง</button>
       <button class="btn sec" id="btnBatch" data-tip="<b>สร้างทุกสาขา</b>สร้างผังให้ครบทุกสาขาในหมวดที่เลือก พร้อมเปรียบเทียบกับผังกลางแบบเดิม"><svg class="ic" viewBox="0 0 24 24"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16"/></svg>สร้างทุกสาขา</button>
@@ -4751,13 +4754,27 @@ function validate(plan){
   const R=rulesOn(),v=[];
   plan.shelves.forEach(s=>{let used=0;s.items.forEach(it=>{const p=P(it.sku);used+=it.f*p.w;
     if(it.overflow)v.push({lv:'err',m:`ชั้น ${s.i+1}: ${p.name} ล้นความกว้างชั้น`});
-    if(p.h+2>s.clear)v.push({lv:'err',m:`ชั้น ${s.i+1}: ${p.name} สูง ${p.h} ซม. เกินระยะชั้น ${s.clear} ซม. (R7)`});
-    if(R.R2&&p.kg>=0.9&&s.zone!=='bottom'&&s.i<plan.shelves.length-2)v.push({lv:'err',m:`${p.name} หนัก ${p.kg} กก. อยู่${ZONE_TH[s.zone]} (R2)`});
-    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
-    const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
+    if(p.h+2>s.clear)v.push({lv:'err',rule:'R7',m:`ชั้น ${s.i+1}: ${p.name} สูง ${p.h} ซม. เกินระยะชั้น ${s.clear} ซม. (R7)`});
+    if(R.R2&&p.kg>=0.9&&s.zone!=='bottom'&&s.i<plan.shelves.length-2)v.push({lv:'err',rule:'R2',m:`${p.name} หนัก ${p.kg} กก. อยู่${ZONE_TH[s.zone]} (R2)`});
+    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
+    const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',rule:'R5',m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
   }); if(used>s.width+0.01&&!s.items.some(i=>i.overflow))v.push({lv:'err',m:`ชั้น ${s.i+1} ใช้พื้นที่ ${fmt(used)} ซม. เกิน ${s.width} ซม.`});});
-  if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:'err',m:`Must-have ${p.name} ไม่อยู่บนชั้น (R4)`})});
-  plan.shelves.forEach(s=>s.items.forEach(it=>{const p=P(it.sku);if(+p.must_have===1&&(it.overflow||it.tooTall))v.push({lv:'err',m:`Must-have ${p.name} วางไม่ได้จริง (R4)`})}));
+  if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} ไม่อยู่บนชั้น (R4)`})});
+  plan.shelves.forEach(s=>s.items.forEach(it=>{const p=P(it.sku);if(+p.must_have===1&&(it.overflow||it.tooTall))v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} วางไม่ได้จริง (R4)`})}));
+  if(R.R3&&plan.manuallyEdited){
+    for(const shelf of plan.shelves){
+      const ended=new Set(),split=new Set();
+      let previous;
+      for(const item of shelf.items){
+        const brand=P(item.sku).brand;
+        if(brand===previous)continue;
+        if(previous)ended.add(previous);
+        if(ended.has(brand))split.add(brand);
+        previous=brand;
+      }
+      for(const brand of split)v.push({lv:'warn',rule:'R3',m:`ชั้น ${shelf.i+1}: สินค้าแบรนด์ ${brand} วางแยกกัน (R3)`});
+    }
+  }
   const u=plan.metrics.util; if(u<0.7)v.push({lv:'warn',m:`ใช้พื้นที่ชั้นเพียง ${fmt(u*100)}% (พื้นที่ว่างมาก)`});
   return v;
 }
@@ -5009,7 +5026,7 @@ function storeTooltip(store,category,savedConfig){
 $('#selStore').onchange=()=>syncSide();
 $('#selCat').addEventListener('change',()=>syncSide());
 function renderRules(){
-  $('#rules').innerHTML=DB.rules.map((r,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${+r.enabled===1?'checked':''}><span><b>${esc(r.rule_id)}</b> ${esc(r.description)}</span></label>`).join('');
+  $('#rules').innerHTML=DB.rules.map((r,i)=>`<label class="chk"><input type="checkbox" data-i="${i}" ${+r.enabled===1?'checked':''}><span><b>${esc(r.rule_id)}</b> ${esc(r.description)}<span class="rule-alert"></span></span></label>`).join('');
   $$('#rules input').forEach(c=>c.onchange=()=>{
     DB.rules[c.dataset.i].enabled=c.checked?1:0;
     if(!current)return;
@@ -5017,6 +5034,19 @@ function renderRules(){
     if(blockingIssues(current.ai).length)current.status='draft';
     renderResult();savePlan();
   });
+}
+function highlightManualRuleViolations(){
+  const issues=current?.edited?current.ai.validation:[];
+  let count=0;
+  for(const checkbox of $$('#rules input')){
+    const rule=DB.rules[checkbox.dataset.i];
+    const matches=checkbox.checked?issues.filter(issue=>issue.rule===rule.rule_id):[];
+    const label=checkbox.closest('label');
+    label.classList.toggle('rule-violation',matches.length>0);
+    label.querySelector('.rule-alert').textContent=matches.length?`ผิดกฎ ${matches.length} รายการ`:'';
+    count+=matches.length;
+  }
+  $('#ruleAlertStatus').textContent=count?`พบ ${count} รายการที่ต้องตรวจหลังปรับผัง`:'';
 }
 const opts=()=>({dos:Math.max(1,+$('#inDos').value||3),maxF:Math.max(2,+$('#inMaxF').value||8),dir:BRIEF?BRIEF.dir:null});
 let current=null; // {ai,base,view,pick}
@@ -5063,6 +5093,7 @@ function restorePlan(startEmpty=false){
       current.pick=defaultPick(current.ai);
     }
     const {ai,base}=current;
+    if(current.edited)ai.manuallyEdited=true;
     finalize(ai);finalize(base);
     if(blockingIssues(ai).length)current.status='draft';
     fillSelectors();renderRules();
@@ -5786,6 +5817,7 @@ function hasSavedPlan(){
 }
 
 function renderResult(){
+  highlightManualRuleViolations();
   const {ai,base}=current, plan=current.view==='ai'?ai:base, store=storeById(ai.store_id), camp=campById(ai.campId);
   const m=plan.metrics, b=base.metrics, errN=p=>blockingIssues(p).length;
   const empty=current.status==='empty';
@@ -6033,6 +6065,7 @@ function commitShelfEdit(plan,item,reason){
   ];
   if(+product.must_have===1)item.reasons.push('เป็นสินค้า Must-have ของเครือข่าย (R4)');
   if(stock&&stock<capacity)item.reasons.push(`⚠ สต็อกคงเหลือ ${stock} ชิ้น น้อยกว่าความจุชั้น ${capacity} ชิ้น`);
+  plan.manuallyEdited=true;
   finalize(plan);
   current.edited=true;
   current.status='draft';
