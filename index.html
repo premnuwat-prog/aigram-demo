@@ -114,6 +114,8 @@ td.n,th.n{text-align:right}
 .wob{position:absolute;top:-18px;right:-10px;width:36px;height:36px;z-index:6;background:#ffd43b;color:#c92a2a;font-weight:800;font-size:10px;display:grid;place-items:center;clip-path:polygon(50% 0,61% 14%,79% 9%,79% 27%,96% 32%,86% 48%,96% 65%,79% 70%,79% 89%,61% 84%,50% 100%,39% 84%,21% 89%,21% 70%,4% 65%,14% 48%,4% 32%,21% 27%,21% 9%,39% 14%);animation:wob 2.4s ease-in-out infinite;pointer-events:none}
 .ov{position:absolute;inset:0;border-radius:3px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.7);z-index:3;pointer-events:none;border:1px solid rgba(255,255,255,.5)}
 .board{height:24px;position:relative;z-index:3;background:linear-gradient(#fbfcfd 0,#c9ced8 5px,#353b4a 5px,#2a2f3b);box-shadow:0 5px 7px rgba(0,0,0,.3)}
+.board.promo-rule-violation{background:linear-gradient(#fb7185 0 5px,#be123c 5px,#9f1239)}
+.shelf-rule-badge{position:absolute;top:6px;right:6px;z-index:5;max-width:calc(100% - 12px);border-radius:6px;background:#9f1239;color:#fff;padding:3px 7px;font-size:11px;font-weight:700;line-height:1.3;pointer-events:none}
 .pt{position:absolute;top:7px;height:15px;background:#fff;border-radius:2px;font-size:9.5px;line-height:15px;padding:0 4px;overflow:hidden;white-space:nowrap;color:#1b2235;margin-left:1px;display:flex;gap:5px}
 .pt.promo{background:#ffd43b;color:#c92a2a}
 .pt em{font-style:normal;color:#667085;overflow:hidden;text-overflow:ellipsis}
@@ -4756,7 +4758,7 @@ function validate(plan){
     if(it.overflow)v.push({lv:'err',m:`ชั้น ${s.i+1}: ${p.name} ล้นความกว้างชั้น`});
     if(p.h+2>s.clear)v.push({lv:'err',rule:'R7',m:`ชั้น ${s.i+1}: ${p.name} สูง ${p.h} ซม. เกินระยะชั้น ${s.clear} ซม. (R7)`});
     if(R.R2&&p.kg>=0.9&&s.zone!=='bottom'&&s.i<plan.shelves.length-2)v.push({lv:'err',rule:'R2',m:`${p.name} หนัก ${p.kg} กก. อยู่${ZONE_TH[s.zone]} (R2)`});
-    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
+    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',shelfIndex:s.i,m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
     const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',rule:'R5',m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
   }); if(used>s.width+0.01&&!s.items.some(i=>i.overflow))v.push({lv:'err',m:`ชั้น ${s.i+1} ใช้พื้นที่ ${fmt(used)} ซม. เกิน ${s.width} ซม.`});});
   if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} ไม่อยู่บนชั้น (R4)`})});
@@ -4825,10 +4827,13 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=f
   const revs=plan.shelves.flatMap(s=>s.items.map(it=>it.wk*P(it.sku).price)), maxRev=Math.max(1,...revs);
   const g=document.createElement('div');g.className='gd'+(animate?' anim':'');g.style.width=(W+side*2)+'px';g.style.setProperty('--hc',CAT_COLOR[plan.cat]||'#3b5bdb');
   let html=`<div class="gd-head"><span class="gd-cat">${esc(CATS[plan.cat]||plan.cat)}</span><span class="gd-sub">${esc(store?store.name:'')}</span></div><div class="gd-body" style="padding:0 ${side}px">`;
+  const promoViolations=new Set(plan.validation.filter(issue=>issue.rule==='R1').map(issue=>issue.shelfIndex));
   let overflowAny=false;
   plan.shelves.forEach((s,si)=>{
     const H=s.clear*u;
+    const promoViolation=promoViolations.has(s.i);
     html+=`<div class="sh${s.zone==='eye'?' eye':''}" data-shelf="${si}" style="height:${H}px"><span class="zl">${ZONE_TH[s.zone]} · ${s.clear} ซม.</span>`;
+    if(promoViolation)html+='<span class="shelf-rule-badge">ผิด R1 · สินค้าโปรอยู่นอกระดับสายตา</span>';
     for(let b=1;b<plan.cfg.bays;b++)html+=`<i class="bay" style="left:${b*plan.cfg.bay_width_cm*u}px"></i>`;
     let x=0,tags='';
     s.items.forEach((it,idx)=>{
@@ -4844,7 +4849,7 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=f
       tags+=`<span class="pt${it.promo?' promo':''}" style="left:${x.toFixed(1)}px;width:${Math.max(16,gw-2).toFixed(1)}px;--d:${dl}s">${gw>=28?`<b>฿${esc(p.price)}</b>`:''}${gw>=72?`<em>${esc(p.name)}</em>`:''}</span>`;
       x+=gw;
     });
-    html+=`</div><div class="board" data-shelf="${si}">${tags}</div>`;
+    html+=`</div><div class="board${promoViolation?' promo-rule-violation':''}" data-shelf="${si}">${tags}</div>`;
   });
   html+=`</div><div class="gd-base">${plan.cfg.bays} bay × ${plan.cfg.bay_width_cm} ซม. · ลึก ${plan.cfg.shelf_depth_cm} ซม.</div>`;
   if(overflowAny)html+=`<div class="edge" style="left:${W+side}px"><span>ขอบชั้นจริงของสาขา</span></div>`;
