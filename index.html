@@ -4587,6 +4587,71 @@ function hitProduct(p,promo,m){
   if(m==='promo')return !!promo;
   return p.sku.toLowerCase()===m||String(p.brand).toLowerCase()===m||p.name.toLowerCase().includes(m)||String(p.tags||'').toLowerCase().split(/\s+/).includes(m);
 }
+function placeStockAware(rows,shelves,store,cfg,rules,dos,maxFacings){
+  const candidates=new Map();
+  const unavailable=new Map();
+  for(const row of rows){
+    const {p,wk}=row;
+    const stock=stockOf(store,p.sku);
+    const need=rules.R5?Math.ceil(wk/7*dos):1;
+    const fits=shelves.filter(shelf=>p.h+2<=shelf.clear&&p.w<=shelf.width
+      &&(!row.heavy||shelf.zone==='bottom')
+      &&(!rules.R1||!row.promo||shelf.zone==='eye'));
+    const options=fits.map(shelf=>{
+      const units=upf(p,cfg.shelf_depth_cm,shelf.clear);
+      const f=Math.max(1,Math.ceil(need/units));
+      return {shelf,units,f,width:f*p.w};
+    });
+    const legal=options.filter(option=>option.f<=maxFacings&&option.width<=option.shelf.width&&option.f*option.units<=stock);
+    candidates.set(row,legal);
+    if(!fits.length)unavailable.set(row,'ไม่มีชั้นที่ตรงกับเงื่อนไขตำแหน่งหรือขนาดสินค้า');
+    else if(stock<need||!options.some(option=>option.f*option.units<=stock)){
+      unavailable.set(row,`สต็อก ${fmt(stock)} ชิ้น · ต้องใช้ ${fmt(need)} ชิ้นตามเป้า และต้องเติมได้เต็มหน้าวาง`);
+    }else if(!legal.length)unavailable.set(row,`พื้นที่ชั้นหรือเพดาน ${maxFacings} หน้าวางไม่พอสำหรับเป้า ${dos} วัน`);
+  }
+  const required=row=>rules.R4&&+row.p.must_have===1;
+  const ordered=[...rows].sort((a,b)=>Number(required(b))-Number(required(a))
+    ||Number(!!(rules.R1&&b.promo))-Number(!!(rules.R1&&a.promo))
+    ||candidates.get(a).length-candidates.get(b).length||b.score-a.score);
+  const priority=ordered.filter(row=>(required(row)||(rules.R1&&row.promo))&&candidates.get(row).length);
+  const place=(row,option)=>{
+    option.shelf.left-=option.width;
+    option.shelf.items.push(row);
+    row.f=option.f;
+    row.u=option.units;
+  };
+  const available=row=>candidates.get(row).filter(option=>option.width<=option.shelf.left+0.000001)
+    .sort((a,b)=>Number(row.pinned&&b.shelf.zone==='eye')-Number(row.pinned&&a.shelf.zone==='eye')
+      ||VIS[b.shelf.zone]-VIS[a.shelf.zone]||a.width-b.width);
+  let attempts=4000;
+  function fitPriority(index){
+    if(index===priority.length)return true;
+    if(--attempts<0)return false;
+    const row=priority[index];
+    for(const option of available(row)){
+      place(row,option);
+      if(fitPriority(index+1))return true;
+      option.shelf.items.pop();
+      option.shelf.left+=option.width;
+    }
+    return false;
+  }
+  const placed=new Set(fitPriority(0)?priority:[]);
+  const delisted=[];
+  for(const row of ordered){
+    if(placed.has(row))continue;
+    const option=available(row)[0];
+    if(option){
+      place(row,option);
+      placed.add(row);
+    }else{
+      const why=unavailable.get(row)||(rules.R8?'เสนอพักสินค้าเพราะพื้นที่ชั้นที่เข้าเงื่อนไขไม่พอ':'ต้องเพิ่มพื้นที่ชั้นที่เข้าเงื่อนไข');
+      delisted.push({r:row,why:required(row)?'Must-have · '+why:why});
+    }
+  }
+  return {listed:[...placed],delisted};
+}
+
 function generatePlan(store,cat,campId,opt){
   const R=rulesOn(), camp=campById(campId), cfg=shelfCfg(store,cat);
   const width=cfg.bays*cfg.bay_width_cm, zones=zonesFor(cfg.clears.length);
@@ -4615,76 +4680,82 @@ function generatePlan(store,cat,campId,opt){
   // highlight location affinity
   const affHits=rows.filter(r=>affinity(store.location_type,r.p.tags)>=1.4).map(r=>r.p.name);
   if(affHits.length)insights.push(`ทำเล${TYPE_TH[store.location_type]||''}: ลูกค้าซื้อ <b>${esc(affHits.slice(0,3).join(', '))}</b> สูงกว่าค่าเฉลี่ยเครือข่ายชัดเจน → ได้ facing และตำแหน่งที่ดีกว่าผังกลาง`);
-  // capacity fit
-  const cap=width*cfg.clears.length*0.96;
-  let listed=rows.slice(), delisted=[];
-  const tw=()=>listed.reduce((a,r)=>a+r.f*r.p.w,0);
-  const want=tw();
-  while(tw()>cap){
-    const trim=min=>listed.filter(r=>r.f>min).sort((a,b)=>a.score/a.f-b.score/b.f)[0];
-    let c=trim(2);
-    if(c){c.f--;c.trim=true;continue}
-    const drop=R.R8?[...listed].reverse().find(r=>!(R.R4&&+r.p.must_have===1)&&!r.promo&&!r.pinned):null;
-    if(!drop){c=trim(1);if(c){c.f--;c.trim=true;continue}break}
-    listed=listed.filter(r=>r!==drop);delisted.push({r:drop,why:`ยอดขายต่ำ (อันดับ ${drop.rank}/${rows.length}) และพื้นที่ไม่พอ — เสนอ Delist (R8)`});
-  }
-  log.push(`คำนวณ facing ตามยอดขาย ${DOS} วัน: ต้องการ ${fmt(want)} ซม. / มี ${fmt(cap)} ซม. → ${want>cap?'ปรับลด facing ตามผลตอบแทนต่อพื้นที่':'พื้นที่เพียงพอ'}`);
-  // placement — greedy by sales value per cm into the most visible shelf that fits; rules are hard constraints
+  const stockAware=store.store_id!=='AVG';
   const shelves=cfg.clears.map((c,i)=>({i,clear:c,zone:zones[i],width,items:[],left:width}));
-  const eyeExists=shelves.some(x=>x.zone==='eye');
-  const hard=(r,s)=>(!R.R7||r.p.h+2<=s.clear)&&!(r.heavy&&s.zone!=='bottom'&&s.i<shelves.length-2);
-  const topR=r=>!!(r.pinned||(R.R1&&r.promo));
-  const zoneOK=(r,s)=>hard(r,s)&&!(topR(r)&&eyeExists&&s.zone!=='eye');
-  const worth=r=>r.wk*(r.pref||1)*r.p.price*(R.R6?(1+r.p.margin):1);
-  const val=(r,s)=>worth(r)*VIS[s.zone];
-  const dens=r=>worth(r)/(r.f*r.p.w);
-  const byVis=[...shelves].sort((a,b)=>(VIS[b.zone]-VIS[a.zone])||(a.i-b.i));
-  const pref=r=>r.heavy?[...shelves].reverse():byVis;
-  const order=[...listed].sort((a,b)=>(b.heavy-a.heavy)||(Number(topR(b))-Number(topR(a)))||(dens(b)-dens(a)));
-  order.forEach(r=>{
-    const cands=[...pref(r).filter(s=>zoneOK(r,s)),...pref(r).filter(s=>!zoneOK(r,s)&&hard(r,s))];
-    let placed=false;
-    for(let f=r.f;f>=1&&!placed;f--){
-      for(const s of cands){if(f*r.p.w<=s.left){s.items.push(r);s.left-=f*r.p.w;if(f<r.f)r.trim=true;r.f=f;placed=true;break}}
+  let listed=rows.slice(),delisted=[];
+  if(stockAware){
+    ({listed,delisted}=placeStockAware(rows,shelves,store,cfg,R,DOS,MAXF));
+    log.push(`ตรวจสต็อกและกฎการจัดวาง: จัดได้ ${listed.length} จาก ${rows.length} SKU`);
+  }else{
+    // capacity fit
+    const cap=width*cfg.clears.length*0.96;
+    const tw=()=>listed.reduce((a,r)=>a+r.f*r.p.w,0);
+    const want=tw();
+    while(tw()>cap){
+      const trim=min=>listed.filter(r=>r.f>min).sort((a,b)=>a.score/a.f-b.score/b.f)[0];
+      let c=trim(2);
+      if(c){c.f--;c.trim=true;continue}
+      const drop=R.R8?[...listed].reverse().find(r=>!(R.R4&&+r.p.must_have===1)&&!r.promo&&!r.pinned):null;
+      if(!drop){c=trim(1);if(c){c.f--;c.trim=true;continue}break}
+      listed=listed.filter(r=>r!==drop);delisted.push({r:drop,why:`ยอดขายต่ำ (อันดับ ${drop.rank}/${rows.length}) และพื้นที่ไม่พอ — เสนอ Delist (R8)`});
     }
-    if(!placed){listed=listed.filter(x=>x!==r);delisted.push({r,why:`ไม่มีชั้นที่ความสูง/ความกว้างพอ (สูง ${r.p.h} ซม.)`});}
-  });
-  const fill=s=>1-s.left/s.width;
-  const move=(r,A,B)=>{A.items.splice(A.items.indexOf(r),1);A.left+=r.f*r.p.w;B.items.push(r);B.left-=r.f*r.p.w};
-  // rebalance: no empty shelf — move the lowest-value items from the least visible crowded shelves
-  let moved=0;
-  byVis.forEach(t=>{
-    const target=Math.min(0.15,shelves.reduce((a,s)=>a+fill(s),0)/shelves.length);
-    while(fill(t)<target){
-      const srcs=shelves.filter(s=>s!==t&&s.items.length>1).sort((a,b)=>((VIS[a.zone]>VIS[t.zone])-(VIS[b.zone]>VIS[t.zone]))||(VIS[a.zone]-VIS[b.zone])||(fill(b)-fill(a)));
-      let done=false;
-      for(const src of srcs){const c=src.items.filter(r=>zoneOK(r,t)&&r.f*r.p.w<=t.left&&!topR(r)).sort((a,b)=>dens(a)-dens(b))[0];
-        if(c){move(c,src,t);moved++;done=true;break}}
-      if(!done)break;
+    log.push(`คำนวณ facing ตามยอดขาย ${DOS} วัน: ต้องการ ${fmt(want)} ซม. / มี ${fmt(cap)} ซม. → ${want>cap?'ปรับลด facing ตามผลตอบแทนต่อพื้นที่':'พื้นที่เพียงพอ'}`);
+    // placement — greedy by sales value per cm into the most visible shelf that fits; rules are hard constraints
+    const eyeExists=shelves.some(x=>x.zone==='eye');
+    const hard=(r,s)=>(!R.R7||r.p.h+2<=s.clear)&&!(r.heavy&&s.zone!=='bottom'&&s.i<shelves.length-2);
+    const topR=r=>!!(r.pinned||(R.R1&&r.promo));
+    const zoneOK=(r,s)=>hard(r,s)&&!(topR(r)&&eyeExists&&s.zone!=='eye');
+    const worth=r=>r.wk*(r.pref||1)*r.p.price*(R.R6?(1+r.p.margin):1);
+    const val=(r,s)=>worth(r)*VIS[s.zone];
+    const dens=r=>worth(r)/(r.f*r.p.w);
+    const byVis=[...shelves].sort((a,b)=>(VIS[b.zone]-VIS[a.zone])||(a.i-b.i));
+    const pref=r=>r.heavy?[...shelves].reverse():byVis;
+    const order=[...listed].sort((a,b)=>(b.heavy-a.heavy)||(Number(topR(b))-Number(topR(a)))||(dens(b)-dens(a)));
+    order.forEach(r=>{
+      const cands=[...pref(r).filter(s=>zoneOK(r,s)),...pref(r).filter(s=>!zoneOK(r,s)&&hard(r,s))];
+      let placed=false;
+      for(let f=r.f;f>=1&&!placed;f--){
+        for(const s of cands){if(f*r.p.w<=s.left){s.items.push(r);s.left-=f*r.p.w;if(f<r.f)r.trim=true;r.f=f;placed=true;break}}
+      }
+      if(!placed){listed=listed.filter(x=>x!==r);delisted.push({r,why:`ไม่มีชั้นที่ความสูง/ความกว้างพอ (สูง ${r.p.h} ซม.)`});}
+    });
+    const fill=s=>1-s.left/s.width;
+    const move=(r,A,B)=>{A.items.splice(A.items.indexOf(r),1);A.left+=r.f*r.p.w;B.items.push(r);B.left-=r.f*r.p.w};
+    // rebalance: no empty shelf — move the lowest-value items from the least visible crowded shelves
+    let moved=0;
+    byVis.forEach(t=>{
+      const target=Math.min(0.15,shelves.reduce((a,s)=>a+fill(s),0)/shelves.length);
+      while(fill(t)<target){
+        const srcs=shelves.filter(s=>s!==t&&s.items.length>1).sort((a,b)=>((VIS[a.zone]>VIS[t.zone])-(VIS[b.zone]>VIS[t.zone]))||(VIS[a.zone]-VIS[b.zone])||(fill(b)-fill(a)));
+        let done=false;
+        for(const src of srcs){const c=src.items.filter(r=>zoneOK(r,t)&&r.f*r.p.w<=t.left&&!topR(r)).sort((a,b)=>dens(a)-dens(b))[0];
+          if(c){move(c,src,t);moved++;done=true;break}}
+        if(!done)break;
+      }
+    });
+    if(moved)log.push(`ปรับสมดุลชั้นวาง: กระจาย ${moved} SKU ไม่ให้มีชั้นว่าง`);
+    // local search: swap pairs between shelves when it raises expected sales and every rule still holds
+    let swaps=0;
+    for(let pass=0;pass<6;pass++){let imp=false;
+      for(const A of shelves)for(const B of shelves){if(A.i>=B.i)continue;
+        for(const a of [...A.items])for(const b of [...B.items]){
+          if(!A.items.includes(a)||!B.items.includes(b))continue;
+          if(val(a,B)+val(b,A)-val(a,A)-val(b,B)<=1e-6||!zoneOK(a,B)||!zoneOK(b,A))continue;
+          const wa=a.f*a.p.w,wb=b.f*b.p.w; if(A.left+wa-wb<0||B.left+wb-wa<0)continue;
+          A.items[A.items.indexOf(a)]=b;B.items[B.items.indexOf(b)]=a;A.left+=wa-wb;B.left+=wb-wa;swaps++;imp=true;}}
+      if(!imp)break;}
+    if(swaps)log.push(`Optimizer: สลับตำแหน่ง ${swaps} คู่ ให้สินค้าทำเงินสูงอยู่ชั้นที่มองเห็นดีกว่า`);
+    // Use the final shelf height for stock capacity after placement and swaps.
+    for(const shelf of shelves){
+      for(const row of shelf.items)row.u=upf(row.p,cfg.shelf_depth_cm,shelf.clear);
     }
-  });
-  if(moved)log.push(`ปรับสมดุลชั้นวาง: กระจาย ${moved} SKU ไม่ให้มีชั้นว่าง`);
-  // local search: swap pairs between shelves when it raises expected sales and every rule still holds
-  let swaps=0;
-  for(let pass=0;pass<6;pass++){let imp=false;
-    for(const A of shelves)for(const B of shelves){if(A.i>=B.i)continue;
-      for(const a of [...A.items])for(const b of [...B.items]){
-        if(!A.items.includes(a)||!B.items.includes(b))continue;
-        if(val(a,B)+val(b,A)-val(a,A)-val(b,B)<=1e-6||!zoneOK(a,B)||!zoneOK(b,A))continue;
-        const wa=a.f*a.p.w,wb=b.f*b.p.w; if(A.left+wa-wb<0||B.left+wb-wa<0)continue;
-        A.items[A.items.indexOf(a)]=b;B.items[B.items.indexOf(b)]=a;A.left+=wa-wb;B.left+=wb-wa;swaps++;imp=true;}}
-    if(!imp)break;}
-  if(swaps)log.push(`Optimizer: สลับตำแหน่ง ${swaps} คู่ ให้สินค้าทำเงินสูงอยู่ชั้นที่มองเห็นดีกว่า`);
-  // Use the final shelf height for stock capacity after placement and swaps.
-  for(const shelf of shelves){
-    for(const row of shelf.items)row.u=upf(row.p,cfg.shelf_depth_cm,shelf.clear);
+    // fill gaps (extra facings for the items most at risk of running out)
+    let added=0;
+    shelves.forEach(s=>{let go=true;while(go){go=false;
+      const c=s.items.filter(r=>r.f<Math.round(MAXF*1.5)&&r.p.w<=s.left).sort((a,b)=>(a.f*a.u/(a.wk||1))-(b.f*b.u/(b.wk||1)))[0];
+      if(c){c.f++;c.gap=(c.gap||0)+1;s.left-=c.p.w;added++;go=true}}});
+    if(added)log.push(`เติมพื้นที่ว่าง: เพิ่ม ${added} facing ให้สินค้าที่มีความเสี่ยงของขาดสูงสุด`);
   }
-  // fill gaps (extra facings for the items most at risk of running out)
-  let added=0;
-  shelves.forEach(s=>{let go=true;while(go){go=false;
-    const c=s.items.filter(r=>r.f<Math.round(MAXF*1.5)&&r.p.w<=s.left).sort((a,b)=>(a.f*a.u/(a.wk||1))-(b.f*b.u/(b.wk||1)))[0];
-    if(c){c.f++;c.gap=(c.gap||0)+1;s.left-=c.p.w;added++;go=true}}});
-  if(added)log.push(`เติมพื้นที่ว่าง: เพิ่ม ${added} facing ให้สินค้าที่มีความเสี่ยงของขาดสูงสุด`);
   // blocking
   shelves.forEach(s=>{ if(R.R3)s.items.sort((a,b)=>a.p.brand.localeCompare(b.p.brand)||a.p.sku.localeCompare(b.p.sku)); });
   // reasons
@@ -4707,13 +4778,13 @@ function generatePlan(store,cat,campId,opt){
     if(R.R3)R_.push(`จัดกลุ่มแบรนด์ ${r.p.brand} ไว้ติดกัน (R3)`);
     const st=stockOf(store,r.p.sku); if(st&&st<r.f*r.u)R_.push(`⚠ สต็อกคงเหลือ ${st} ชิ้น น้อยกว่าความจุชั้น ${r.f*r.u} ชิ้น — ควรสั่งเติมก่อนเริ่มแคมเปญ`);
   }));
-  if(delisted.length)insights.push(`เสนอ Delist ${delisted.length} SKU: ${esc(delisted.map(d=>d.r.p.name).join(', '))} เพื่อเปิดพื้นที่ให้สินค้าขายดี`);
+  if(delisted.length&&!stockAware)insights.push(`เสนอ Delist ${delisted.length} SKU: ${esc(delisted.map(d=>d.r.p.name).join(', '))} เพื่อเปิดพื้นที่ให้สินค้าขายดี`);
   const promoEye=shelves.flatMap(s=>s.items.filter(r=>r.promo&&s.zone==='eye')).length;
   if(rows.some(r=>r.promo))insights.push(`สินค้าโปรโมชัน ${promoEye}/${rows.filter(r=>r.promo&&listed.includes(r)).length} SKU อยู่ระดับสายตา พร้อมเพิ่ม facing รองรับยอดขายช่วงแคมเปญ`);
   const lowStock=shelves.flatMap(s=>s.items).filter(r=>{const st=stockOf(store,r.p.sku);return st&&st<r.f*r.u});
   if(lowStock.length)insights.push(`สต็อกไม่พอเติมชั้น ${lowStock.length} SKU (${esc(lowStock.slice(0,3).map(r=>r.p.name).join(', '))}${lowStock.length>3?' …':''}) — แจ้งทีมจัดซื้อ/DC`);
   log.push(`จัดวาง ${listed.length} SKU ลง ${shelves.length} ชั้น · Delist ${delisted.length} SKU · สร้างเหตุผลประกอบทุกตำแหน่ง`);
-  return finalize({kind:'ai',store_id:store.store_id,cat,campId,cfg,width,shelves:shelves.map(s=>({i:s.i,clear:s.clear,zone:s.zone,width:s.width,items:s.items.map(r=>({sku:r.p.sku,f:r.f,u:r.u,wk:r.wk,promo:r.promo?r.promo.promo_type:null,reasons:r.reasons}))})),delisted:delisted.map(d=>({sku:d.r.p.sku,why:d.why,wk:d.r.wk})),insights,log,dos:DOS});
+  return finalize({kind:'ai',stockAware,store_id:store.store_id,cat,campId,cfg,width,shelves:shelves.map(s=>({i:s.i,clear:s.clear,zone:s.zone,width:s.width,items:s.items.map(r=>({sku:r.p.sku,f:r.f,u:r.u,wk:r.wk,promo:r.promo?r.promo.promo_type:null,reasons:r.reasons}))})),delisted:delisted.map(d=>({sku:d.r.p.sku,why:d.why,wk:d.r.wk})),insights,log,dos:DOS});
 }
 
 // Central one-size-fits-all template (built for size M using network average) applied to a store
@@ -4765,7 +4836,7 @@ function validate(plan){
     if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',shelfIndex:s.i,sku:it.sku,m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
     const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',rule:'R5',shelfIndex:s.i,sku:it.sku,m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
   }); if(used>s.width+0.01&&!s.items.some(i=>i.overflow))v.push({lv:'err',m:`ชั้น ${s.i+1} ใช้พื้นที่ ${fmt(used)} ซม. เกิน ${s.width} ซม.`});});
-  if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} ไม่อยู่บนชั้น (R4)`})});
+  if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:plan.stockAware?'warn':'err',rule:'R4',m:`Must-have ${p.name} ยังจัดลงชั้นไม่ได้ (R4)`})});
   plan.shelves.forEach(s=>s.items.forEach(it=>{const p=P(it.sku);if(+p.must_have===1&&(it.overflow||it.tooTall))v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} วางไม่ได้จริง (R4)`})}));
   if(R.R3&&plan.manuallyEdited){
     for(const shelf of plan.shelves){
@@ -5139,7 +5210,7 @@ function restorePlan(startEmpty=false){
     }
     if(BRIEF){$('#briefTxt').value=BRIEF.text;renderBriefOut();setVia()}
     const next=shelfCfg(storeById(ai.store_id),ai.cat);
-    if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!sameFixture(ai.cfg,next))){
+    if(!current.edited&&current.status==='draft'&&(!saved.branchRange||!ai.stockAware||!sameFixture(ai.cfg,next))){
       syncSide(ai.cat);syncSide();refreshPlan();
     }else{
       syncSide(ai.cat,ai.cfg);renderResult();
@@ -5876,7 +5947,7 @@ function renderResult(){
     </fieldset>
     <div class="stage" id="gondolaHost">
       <div class="stage-top"><div>${empty?'<span class="chip">เชลฟ์ว่าง</span>':plan.kind==='ai'?'<span class="chip ai">AI-optimized สำหรับสาขานี้</span>':'<span class="chip base">ผังเดียวใช้ทุกสาขา</span>'}<span class="chip">${esc(TYPE_TH[store.location_type]||store.location_type)} · ขนาด ${esc(store.size)}</span></div>
-      ${empty?'':`<div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div>`}</div>
+      ${empty?'':`<div><span class="chip">ใช้พื้นที่ <b>${fmt(plan.metrics.util*100)}%</b></span><span class="chip">${plan.metrics.skus} SKU · <b>${facings}</b> facing</span><span class="chip">ยอดขาย <b>฿${fmt(plan.metrics.rev)}</b>/สัปดาห์</span>${errN(plan)?`<span class="chip bad">ผิดกฎ <b>${errN(plan)}</b> ข้อ</span>`:plan.stockAware&&plan.delisted.length?`<span class="chip">จัดไม่ได้ ${plan.delisted.length} SKU · ดู AI Insights</span>`:'<span class="chip good">ผ่านทุกกฎ</span>'}</div>`}</div>
       ${empty?'<p class="stage-leg">กด “ให้ AI สร้างผัง” หรือ “Analyze” เพื่อจัดสินค้าลงเชลฟ์</p>':current.view==='ai'?'<p class="stage-leg">ลากสินค้าเพื่อเปลี่ยนลำดับหรือย้ายไปชั้นอื่น</p>':''}
       ${empty&&hasSavedPlan()?'<div class="row" style="justify-content:center;margin:10px 0"><button type="button" class="btn sec sm" id="btnLoadSaved">เปิดผังที่บันทึกไว้</button></div>':''}
       <div class="shelf-line">
