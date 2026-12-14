@@ -358,7 +358,7 @@ body.canvas-expanded{overflow:hidden}
       <select id="selCamp"></select>
       <details><summary>ตั้งค่าและกฎการจัดวาง</summary>
         <label>Days of Supply (วัน)</label><input type="number" id="inDos" value="3" min="1" max="7">
-        <label>Facing สูงสุดต่อ SKU</label><input type="number" id="inMaxF" value="8" min="2" max="12">
+        <label>Facing สูงสุดต่อ SKU</label><input type="number" id="inMaxF" value="16" min="2" max="16">
         <div class="side-h">Merchandising Rules</div>
         <div id="rules"></div>
         <div id="ruleAlertStatus" class="small down" role="status"></div>
@@ -4640,13 +4640,30 @@ function placeStockAware(rows,shelves,store,cfg,rules,dos,maxFacings){
   const delisted=[];
   for(const row of ordered){
     if(placed.has(row))continue;
-    const option=available(row)[0];
+    const options=available(row);
+    if(!row.pinned&&!row.promo&&!required(row)){
+      options.sort((a,b)=>Number(a.shelf.items.length>0)-Number(b.shelf.items.length>0));
+    }
+    const option=options[0];
     if(option){
       place(row,option);
       placed.add(row);
     }else{
       const why=unavailable.get(row)||(rules.R8?'เสนอพักสินค้าเพราะพื้นที่ชั้นที่เข้าเงื่อนไขไม่พอ':'ต้องเพิ่มพื้นที่ชั้นที่เข้าเงื่อนไข');
       delisted.push({r:row,why:required(row)?'Must-have · '+why:why});
+    }
+  }
+  for(const shelf of shelves){
+    const stocks=new Map(shelf.items.map(row=>[row,stockOf(store,row.p.sku)]));
+    const coverage=row=>row.f*row.u/(row.wk||1);
+    while(true){
+      const next=shelf.items.filter(row=>row.f+1<=maxFacings
+        &&row.p.w<=shelf.left+0.000001&&(row.f+1)*row.u<=stocks.get(row))
+        .sort((a,b)=>coverage(a)-coverage(b)||b.score-a.score)[0];
+      if(!next)break;
+      next.f++;
+      next.gap=(next.gap||0)+1;
+      shelf.left-=next.p.w;
     }
   }
   return {listed:[...placed],delisted};
@@ -5132,7 +5149,7 @@ function highlightManualRuleViolations(){
   }
   $('#ruleAlertStatus').textContent=count?`พบ ${count} รายการที่ต้องตรวจหลังปรับผัง`:'';
 }
-const opts=()=>({dos:Math.max(1,+$('#inDos').value||3),maxF:Math.max(2,+$('#inMaxF').value||8),dir:BRIEF?BRIEF.dir:null});
+const opts=()=>({dos:Math.max(1,+$('#inDos').value||3),maxF:Math.max(2,+$('#inMaxF').value||16),dir:BRIEF?BRIEF.dir:null});
 let current=null; // {ai,base,view,pick}
 const shelfSelections=new Map();
 const PLAN_STORAGE='aigram-demo:plan:v1';
