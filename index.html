@@ -108,7 +108,7 @@ td.n,th.n{text-align:right}
 .fc{position:relative;flex:none;display:block}
 .fc svg{position:absolute;left:0;bottom:0;overflow:visible;filter:drop-shadow(0 1.5px 1px rgba(0,0,0,.35))}
 .fc .bk svg{transform:translate(2px,-3px);filter:brightness(.55) saturate(.8)}
-.pi.bad:after{content:"";position:absolute;inset:-2px;border:2px dashed #ff6b6b;border-radius:4px;background:repeating-linear-gradient(45deg,rgba(255,70,70,.28) 0 5px,transparent 5px 10px);pointer-events:none}
+.pi.bad::after{content:"";position:absolute;inset:0;z-index:5;border-radius:3px;background:repeating-linear-gradient(135deg,#e11d48 0 8px,transparent 8px 16px);opacity:.5;pointer-events:none}
 .pi.over{opacity:.8}
 .warnx{position:absolute;top:-11px;left:50%;transform:translateX(-50%);background:#fa5252;color:#fff;width:18px;height:18px;border-radius:50%;font-size:12px;font-weight:700;display:grid;place-items:center;z-index:6;box-shadow:0 0 12px #fa5252}
 .wob{position:absolute;top:-18px;right:-10px;width:36px;height:36px;z-index:6;background:#ffd43b;color:#c92a2a;font-weight:800;font-size:10px;display:grid;place-items:center;clip-path:polygon(50% 0,61% 14%,79% 9%,79% 27%,96% 32%,86% 48%,96% 65%,79% 70%,79% 89%,61% 84%,50% 100%,39% 84%,21% 89%,21% 70%,4% 65%,14% 48%,4% 32%,21% 27%,21% 9%,39% 14%);animation:wob 2.4s ease-in-out infinite;pointer-events:none}
@@ -4760,10 +4760,10 @@ function validate(plan){
   const R=rulesOn(),v=[];
   plan.shelves.forEach(s=>{let used=0;s.items.forEach(it=>{const p=P(it.sku);used+=it.f*p.w;
     if(it.overflow)v.push({lv:'err',m:`ชั้น ${s.i+1}: ${p.name} ล้นความกว้างชั้น`});
-    if(p.h+2>s.clear)v.push({lv:'err',rule:'R7',m:`ชั้น ${s.i+1}: ${p.name} สูง ${p.h} ซม. เกินระยะชั้น ${s.clear} ซม. (R7)`});
-    if(R.R2&&p.kg>=0.9&&s.zone!=='bottom'&&s.i<plan.shelves.length-2)v.push({lv:'err',rule:'R2',m:`${p.name} หนัก ${p.kg} กก. อยู่${ZONE_TH[s.zone]} (R2)`});
-    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',shelfIndex:s.i,m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
-    const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',rule:'R5',m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
+    if(p.h+2>s.clear)v.push({lv:'err',rule:'R7',shelfIndex:s.i,sku:it.sku,m:`ชั้น ${s.i+1}: ${p.name} สูง ${p.h} ซม. เกินระยะชั้น ${s.clear} ซม. (R7)`});
+    if(R.R2&&p.kg>=0.9&&s.zone!=='bottom'&&s.i<plan.shelves.length-2)v.push({lv:'err',rule:'R2',shelfIndex:s.i,sku:it.sku,m:`${p.name} หนัก ${p.kg} กก. อยู่${ZONE_TH[s.zone]} (R2)`});
+    if(R.R1&&it.promo&&s.zone!=='eye')v.push({lv:'warn',rule:'R1',shelfIndex:s.i,sku:it.sku,m:`สินค้าโปร ${p.name} ไม่อยู่ระดับสายตา (R1)`});
+    const need=it.wk/7*plan.dos; if(!it.overflow&&!it.tooTall&&it.f*it.u<need*0.6)v.push({lv:'warn',rule:'R5',shelfIndex:s.i,sku:it.sku,m:`${p.name} facing ไม่พอ: ความจุ ${it.f*it.u} ชิ้น vs ยอดขาย ${plan.dos} วัน ≈ ${fmt(need)} ชิ้น (เสี่ยงของขาด)`});
   }); if(used>s.width+0.01&&!s.items.some(i=>i.overflow))v.push({lv:'err',m:`ชั้น ${s.i+1} ใช้พื้นที่ ${fmt(used)} ซม. เกิน ${s.width} ซม.`});});
   if(R.R4)plan.delisted.forEach(d=>{const p=P(d.sku);if(+p.must_have===1)v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} ไม่อยู่บนชั้น (R4)`})});
   plan.shelves.forEach(s=>s.items.forEach(it=>{const p=P(it.sku);if(+p.must_have===1&&(it.overflow||it.tooTall))v.push({lv:'err',rule:'R4',m:`Must-have ${p.name} วางไม่ได้จริง (R4)`})}));
@@ -4778,7 +4778,7 @@ function validate(plan){
         if(ended.has(brand))split.add(brand);
         previous=brand;
       }
-      for(const brand of split)v.push({lv:'warn',rule:'R3',m:`ชั้น ${shelf.i+1}: สินค้าแบรนด์ ${brand} วางแยกกัน (R3)`});
+      for(const brand of split)v.push({lv:'warn',rule:'R3',shelfIndex:shelf.i,brand,m:`ชั้น ${shelf.i+1}: สินค้าแบรนด์ ${brand} วางแยกกัน (R3)`});
     }
   }
   const u=plan.metrics.util; if(u<0.7)v.push({lv:'warn',m:`ใช้พื้นที่ชั้นเพียง ${fmt(u*100)}% (พื้นที่ว่างมาก)`});
@@ -4831,7 +4831,9 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=f
   const revs=plan.shelves.flatMap(s=>s.items.map(it=>it.wk*P(it.sku).price)), maxRev=Math.max(1,...revs);
   const g=document.createElement('div');g.className='gd'+(animate?' anim':'');g.style.width=(W+side*2)+'px';g.style.setProperty('--hc',CAT_COLOR[plan.cat]||'#3b5bdb');
   let html=`<div class="gd-head"><span class="gd-cat">${esc(CATS[plan.cat]||plan.cat)}</span><span class="gd-sub">${esc(store?store.name:'')}</span></div><div class="gd-body" style="padding:0 ${side}px">`;
-  const promoViolations=new Set(plan.validation.filter(issue=>issue.rule==='R1').map(issue=>issue.shelfIndex));
+  const activeRules=rulesOn();
+  const shelfIssues=plan.validation.filter(issue=>issue.shelfIndex!=null&&activeRules[issue.rule]);
+  const promoViolations=new Set(shelfIssues.filter(issue=>issue.rule==='R1').map(issue=>issue.shelfIndex));
   let overflowAny=false;
   plan.shelves.forEach((s,si)=>{
     const H=s.clear*u;
@@ -4841,7 +4843,9 @@ function renderGondola(plan,{onPick,mode='prod',animate=false,maxW=900,preview=f
     for(let b=1;b<plan.cfg.bays;b++)html+=`<i class="bay" style="left:${b*plan.cfg.bay_width_cm*u}px"></i>`;
     let x=0,tags='';
     s.items.forEach((it,idx)=>{
-      const p=P(it.sku), fw=p.w*u, ph=Math.min(p.h,s.clear-0.5)*u, gw=it.f*fw, bad=it.overflow||it.tooTall;
+      const p=P(it.sku), fw=p.w*u, ph=Math.min(p.h,s.clear-0.5)*u, gw=it.f*fw;
+      const bad=it.overflow||it.tooTall||shelfIssues.some(issue=>issue.shelfIndex===s.i&&
+        (issue.sku===it.sku||(issue.rule==='R3'&&issue.brand===p.brand)));
       if(it.overflow)overflowAny=true;
       const cover=it.f*it.u/((it.wk/7)||1), dl=(si*.13+idx*.05).toFixed(2);
       let ov='';
