@@ -4511,7 +4511,7 @@ function genSales(products,stores){
   const r=rng(2026),out=[];
   stores.forEach(s=>products.forEach(p=>{
     const u=Math.max(1,Math.round(p.base_units_wk*s.traffic_index*affinity(s.location_type,p.tags)*(0.85+r()*0.3)));
-    out.push({store_id:s.store_id,sku:p.sku,avg_units_wk:u,stock_on_hand:Math.round(u*(0.3+r()*0.9))});
+    out.push({store_id:s.store_id,sku:p.sku,avg_units_wk:u,stock_on_hand:Math.round(u*(3+r()*2))});
   }));
   return out;
 }
@@ -4602,7 +4602,7 @@ function placeStockAware(rows,shelves,store,cfg,rules,dos,maxFacings){
       const f=Math.max(1,Math.ceil(need/units));
       return {shelf,units,f,width:f*p.w};
     });
-    const legal=options.filter(option=>option.f<=maxFacings&&option.width<=option.shelf.width&&option.f*option.units<=stock);
+    const legal=options.filter(option=>option.f<=Math.max(maxFacings,24)&&option.width<=option.shelf.width&&option.f*option.units<=stock);
     candidates.set(row,legal);
     if(!fits.length)unavailable.set(row,'ไม่มีชั้นที่ตรงกับเงื่อนไขตำแหน่งหรือขนาดสินค้า');
     else if(stock<need||!options.some(option=>option.f*option.units<=stock)){
@@ -4691,6 +4691,12 @@ function generatePlan(store,cat,campId,opt){
   let listed=rows.slice(),delisted=[];
   if(stockAware){
     ({listed,delisted}=placeStockAware(rows,shelves,store,cfg,R,DOS,MAXF));
+    {let added=0;const cap=Math.max(MAXF*4,32);
+      shelves.forEach(sh=>{let go=true;while(go){go=false;
+        const c=sh.items.filter(r=>{const u=upf(r.p,cfg.shelf_depth_cm,sh.clear);return r.f<cap&&r.p.w<=sh.left+1e-6&&(r.f+1)*u<=stockOf(store,r.p.sku)})
+          .sort((x,y)=>(x.f*x.u/(x.wk||1))-(y.f*y.u/(y.wk||1)))[0];
+        if(c){c.f++;c.gap=(c.gap||0)+1;sh.left-=c.p.w;added++;go=true}}});
+      if(added)log.push(`เติมพื้นที่ว่างตามสต็อก: เพิ่ม ${added} facing`);}
     log.push(`ตรวจสต็อกและกฎการจัดวาง: จัดได้ ${listed.length} จาก ${rows.length} SKU`);
   }else{
     // capacity fit
