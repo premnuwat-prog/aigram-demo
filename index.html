@@ -4675,6 +4675,10 @@ function generatePlan(store,cat,campId,opt){
         A.items[A.items.indexOf(a)]=b;B.items[B.items.indexOf(b)]=a;A.left+=wa-wb;B.left+=wb-wa;swaps++;imp=true;}}
     if(!imp)break;}
   if(swaps)log.push(`Optimizer: สลับตำแหน่ง ${swaps} คู่ ให้สินค้าทำเงินสูงอยู่ชั้นที่มองเห็นดีกว่า`);
+  // Use the final shelf height for stock capacity after placement and swaps.
+  for(const shelf of shelves){
+    for(const row of shelf.items)row.u=upf(row.p,cfg.shelf_depth_cm,shelf.clear);
+  }
   // fill gaps (extra facings for the items most at risk of running out)
   let added=0;
   shelves.forEach(s=>{let go=true;while(go){go=false;
@@ -5077,6 +5081,24 @@ function savePlan(){
     return false;
   }
 }
+function refreshSavedShelfCapacity(plan){
+  const store=storeById(plan.store_id);
+  for(const shelf of plan.shelves){
+    for(const item of shelf.items){
+      const product=P(item.sku);
+      const units=upf(product,plan.cfg.shelf_depth_cm,shelf.clear);
+      if(item.u===units)continue;
+      item.u=units;
+      const capacity=item.f*units;
+      const days=fmt(capacity/(item.wk/7||1),1);
+      item.reasons=item.reasons.filter(reason=>!reason.startsWith('⚠ สต็อกคงเหลือ')).map(reason=>
+        reason.replace(/^\d+ facing × \d+ ชิ้น\/facing = \d+ ชิ้นบนชั้น ≈ รองรับการขาย [\d.,]+ วัน/,
+          `${item.f} facing × ${units} ชิ้น/facing = ${capacity} ชิ้นบนชั้น ≈ รองรับการขาย ${days} วัน`));
+      const stock=stockOf(store,item.sku);
+      if(stock&&stock<capacity)item.reasons.push(`⚠ สต็อกคงเหลือ ${stock} ชิ้น น้อยกว่าความจุชั้น ${capacity} ชิ้น`);
+    }
+  }
+}
 function restorePlan(startEmpty=false){
   try{
     const saved=JSON.parse(localStorage.getItem(PLAN_STORAGE));
@@ -5099,6 +5121,7 @@ function restorePlan(startEmpty=false){
     }
     const {ai,base}=current;
     if(current.edited)ai.manuallyEdited=true;
+    refreshSavedShelfCapacity(ai);
     finalize(ai);finalize(base);
     if(blockingIssues(ai).length)current.status='draft';
     fillSelectors();renderRules();
